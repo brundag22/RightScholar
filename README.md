@@ -4,6 +4,8 @@
 
 > 100% on-device · zero external LLM APIs or paid keys · zero sensitive data sent to servers.
 
+**Live demo:** <https://brundag22.github.io/RightScholar/> (deployed from `main` via GitHub Actions).
+
 ## What it does
 
 - **Conversational intake** in English, ಕನ್ನಡ or Kanglish. A local parser turns `"1.2L"`, `"1,20,000"`, `"80k"` or `"1.5 ಲಕ್ಷ"` into exact rupees and recognises category, course, gender, rural/farmer/hosteller/minority/PwD flags.
@@ -43,7 +45,9 @@ npm run build      # tsc --noEmit && vite build
 npm run preview    # serve the production build
 ```
 
-No `.env`, keys or backend are required. The semantic model downloads once (from Hugging Face) only if the user opens the Helpdesk; if it cannot load, instant on-device search still works.
+No `.env`, keys or backend are required. `.npmrc` skips `onnxruntime-node`'s CUDA binary download (the browser build only needs `onnxruntime-web`). The semantic model downloads once (from Hugging Face) only if the user opens the Helpdesk; if it cannot load, instant on-device search still works.
+
+GitHub Pages deployment runs automatically on every push to `main` via `.github/workflows/deploy.yml`; it installs with `npm ci`, runs the tests, builds with the `/RightScholar/` base path and publishes `dist`.
 
 ## Freshness automation
 
