@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { applyUserMessage, initialConversation } from '../ai/conversation';
 import { SCHEMES, anyOf, eduMin, flag, incomeMax, inCategories } from '../data/schemes';
 import type { Criterion, Scheme, UserProfile } from '../types';
 import { deadlineStatus, daysUntil, estimatedBenefit, matchAll, matchScheme, partitionMatches } from './matcher';
@@ -25,14 +26,24 @@ const synthetic = (criteria: Criterion[]): Scheme => ({
 });
 
 describe('dataset integrity', () => {
-  it('ships more than 22 schemes with unique ids and valid links', () => {
-    expect(SCHEMES.length).toBeGreaterThanOrEqual(22);
+  it('ships 45+ schemes with unique ids, metadata and valid official links', () => {
+    expect(SCHEMES.length).toBeGreaterThanOrEqual(45);
     expect(new Set(SCHEMES.map((s) => s.id)).size).toBe(SCHEMES.length);
     for (const scheme of SCHEMES) {
-      expect(scheme.officialUrl).toMatch(/^https:\/\/[\w.-]+\.(?:gov\.in|org)(?:\/|$)/);
-      expect(scheme.criteria.length).toBeGreaterThan(0);
-      expect(scheme.steps.length).toBeGreaterThanOrEqual(3);
-      expect(scheme.documents.length).toBeGreaterThan(0);
+      expect(scheme.officialUrl).toMatch(/^https:\/\/[\w.-]+\.(?:gov\.in|nic\.in|org)(?:\/|$)/);
+      expect(scheme.official_url).toBe(scheme.officialUrl);
+      expect(scheme.rules.length).toBeGreaterThan(0);
+      expect(scheme.criteria.length).toBe(scheme.rules.length);
+      expect(scheme.application_steps.length).toBeGreaterThanOrEqual(3);
+      expect(scheme.required_document_ids.length).toBeGreaterThan(0);
+      expect(scheme.year_launched).toBeGreaterThan(1990);
+      expect(scheme.ministry_or_department.length).toBeGreaterThan(5);
+      expect(scheme.portal_name.length).toBeGreaterThan(3);
+      expect(scheme.portal_overview.length).toBeGreaterThan(40);
+      expect(scheme.renewal_rules.length).toBeGreaterThan(20);
+      expect(scheme.common_rejection_reasons.length).toBeGreaterThanOrEqual(2);
+      expect(scheme.name.length).toBeGreaterThan(2);
+      expect(scheme.name_kn.length).toBeGreaterThan(2);
     }
   });
 });
@@ -235,5 +246,80 @@ describe('deadline status', () => {
 
   it('reports OPEN for later deadlines', () => {
     expect(deadlineStatus('2027-03-31', now)).toBe('OPEN');
+  });
+});
+
+describe('expanded directory rules', () => {
+  it('evaluates newly added state schemes deterministically', () => {
+    const kalike = byId('kalike-bhagya');
+    expect(matchScheme(kalike, profile({ category: 'SC', annualIncome: 90000, educationLevel: 'diploma' })).eligible).toBe(true);
+    expect(matchScheme(kalike, profile({ category: 'General', annualIncome: 90000, educationLevel: 'diploma' })).eligible).toBe(false);
+  });
+
+  it('evaluates UGC fellowship rules for research students', () => {
+    const fellowship = byId('ugc-fellowship-scst');
+    expect(matchScheme(fellowship, profile({ category: 'ST', educationLevel: 'phd' })).eligible).toBe(true);
+    expect(matchScheme(fellowship, profile({ category: 'General', educationLevel: 'phd' })).eligible).toBe(false);
+    expect(matchScheme(fellowship, profile({ category: 'SC', educationLevel: 'ug' })).eligible).toBe(false);
+  });
+
+  it('keeps income boundaries exact across new schemes', () => {
+    const ews = byId('karnataka-ews-fee-waiver');
+    expect(matchScheme(ews, profile({ category: 'General', annualIncome: 100000, educationLevel: 'ug' })).eligible).toBe(true);
+    expect(matchScheme(ews, profile({ category: 'General', annualIncome: 100001, educationLevel: 'ug' })).eligible).toBe(false);
+  });
+});
+
+describe('stateful multi-turn advisor', () => {
+  it('progresses through gathering to results and never repeats a reply', () => {
+    let state = initialConversation('en');
+    expect(state.stage).toBe('greeting');
+    expect(state.messages).toHaveLength(1);
+
+    state = applyUserMessage(state, 'I am studying B.E.', 'en', SCHEMES);
+    expect(state.stage).toBe('gathering');
+    expect(state.askedFields).toContain('category');
+
+    state = applyUserMessage(state, 'OBC 2A', 'en', SCHEMES);
+    expect(state.stage).toBe('gathering');
+    expect(state.askedFields).toContain('annual_income');
+    expect(state.profile.category_code).toBe('OBC-2A');
+
+    state = applyUserMessage(state, 'annual family income 1.2 lakh', 'en', SCHEMES);
+    expect(state.stage).toBe('results');
+    expect(state.profile.annual_income).toBe(120000);
+    const withResults = state.messages.filter((message) => message.results);
+    expect(withResults.length).toBeGreaterThan(0);
+    expect(withResults[withResults.length - 1].results?.length).toBeGreaterThan(0);
+
+    state = applyUserMessage(state, 'what is the total benefit?', 'en', SCHEMES);
+    expect(state.stage).toBe('results');
+    state = applyUserMessage(state, 'which documents do I need?', 'en', SCHEMES);
+    state = applyUserMessage(state, 'explain Vidyasiri', 'en', SCHEMES);
+
+    const replies = state.messages.filter((message) => message.role === 'assistant').map((message) => message.text);
+    expect(new Set(replies).size).toBe(replies.length);
+  });
+
+  it('asks only one missing field at a time and records it', () => {
+    let state = initialConversation('en');
+    state = applyUserMessage(state, 'B.E. student', 'en', SCHEMES);
+    expect(state.askedFields).toHaveLength(1);
+    state = applyUserMessage(state, 'B.E. again', 'en', SCHEMES);
+    expect(state.askedFields).toHaveLength(1);
+  });
+
+  it('handles reset without reusing the old conversation', () => {
+    const state = applyUserMessage(initialConversation('en'), 'reset', 'en', SCHEMES);
+    expect(state.profile).toEqual({});
+    expect(state.stage).toBe('greeting');
+    expect(state.messages).toHaveLength(1);
+  });
+
+  it('understands Kannada income and category input', () => {
+    const state = applyUserMessage(initialConversation('kn'), 'ನನ್ನ ಆದಾಯ 1.5 ಲಕ್ಷ, ವರ್ಗ ಎಸ್‍ಸಿ, ಪದವಿ', 'kn', SCHEMES);
+    expect(state.profile.annualIncome).toBe(150000);
+    expect(state.profile.category).toBe('SC');
+    expect(state.profile.educationLevel).toBe('ug');
   });
 });

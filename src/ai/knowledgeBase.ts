@@ -92,7 +92,6 @@ export function answerFollowUp(question: string, context: KnowledgeContext, lang
   }
 
   if (/private pg|hostel|day scholar|rent/.test(q)) {
-    const hostelScheme = schemes.find((scheme) => scheme.id === 'vidyasiri');
     return {
       text: kn
         ? 'ವಸತಿ ನಿಲಯ ಸ್ಥಿತಿ (hosteller) ಎಂದರೆ ಸಂಸ್ಥೆಯ ಅಧಿಕೃತ ಹಾಸ್ಟೆಲ್‍ನಲ್ಲಿ ವಾಸಿಸುವುದು. ಖಾಸಗಿ PG ಸಾಮಾನ್ಯವಾಗಿ ಅರ್ಹವಲ್ಲ; ವಾರ್ಡನ್ ಸಹಿಯ ಪುರಾವೆ ಅಗತ್ಯ.'

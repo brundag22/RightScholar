@@ -18,7 +18,7 @@ export const CRITICAL_FIELDS: Array<keyof UserProfile> = [
   'educationLevel',
 ];
 
-const LABELS: Record<keyof UserProfile, string> = {
+const LABELS: Partial<Record<keyof UserProfile, string>> = {
   annualIncome: 'Annual income',
   category: 'Category',
   educationLevel: 'Education',
@@ -80,17 +80,17 @@ function extractCategory(text: string): Category | undefined {
     if (raw === '3a') return 'OBC-3A';
     if (raw === '3b') return 'OBC-3B';
   }
-  if (/\b(?:sc|s\.c\.|scheduled caste|ಎಸ್‍ಸಿ|ಎಸ್\u200dಸಿ)\b/i.test(text)) return 'SC';
-  if (/\b(?:st|s\.t\.|scheduled tribe|ಎಸ್‍ಟಿ|ಎಸ್\u200dಟಿ)\b/i.test(text)) return 'ST';
+  if (/ಎಸ್.?ಸಿ/.test(text) || /\b(?:sc|s\.c\.|scheduled caste)\b/i.test(text)) return 'SC';
+  if (/ಎಸ್.?ಟಿ/.test(text) || /\b(?:st|s\.t\.|scheduled tribe)\b/i.test(text)) return 'ST';
   if (/\b(?:general|open category|ಜನರಲ್)\b/i.test(text)) return 'General';
   return undefined;
 }
 
 function extractEducation(text: string): EducationLevel | undefined {
-  if (has(text, / PhD |ph\.?d|doctorate|ಪಿಎಚ್‍ಡಿ/i)) return 'phd';
-  if (has(text, /\b(?:pg|p\.g\.|m\.?tech|mba|m\.?sc|m\.?com|m\.?a\.?|master|postgraduate|ಸ್ನಾತಕೋತ್ತರ)\b/i)) return 'pg';
-  if (has(text, /\b(?:ug|u\.g\.|b\.?e\.?|be\b|b\.?tech|b\.?sc|b\.?com|b\.?a\.?|bachelor|undergraduate|ಪದವಿ)\b/i)) return 'ug';
-  if (has(text, /\b(?:diploma|ಡಿಪ್ಲೊಮಾ)\b/i)) return 'diploma';
+  if (/ಪಿಎಚ್|ಡಾಕ್ಟರ/.test(text) || has(text, / PhD |ph\.?d|doctorate/i)) return 'phd';
+  if (/ಸ್ನಾತಕೋತ್ತರ/.test(text) || has(text, /\b(?:pg|p\.g\.|m\.?tech|mba|m\.?sc|m\.?com|master|postgraduate)\b/i)) return 'pg';
+  if (/ಪದವಿ/.test(text) || has(text, /\b(?:ug|u\.g\.|b\.?e\.?|be\b|b\.?tech|b\.?sc|b\.?com|bachelor|undergraduate)\b/i)) return 'ug';
+  if (/ಡಿಪ್ಲೊಮಾ/.test(text) || has(text, /\bdiploma\b/i)) return 'diploma';
   if (has(text, /\b(?:school|class\s*\d{1,2}|10th|12th|sslc|puc|ಶಾಲೆ|ತರಗತಿ)\b/i)) return 'school';
   return undefined;
 }
@@ -161,7 +161,7 @@ export function extractProfile(text: string, lang: Lang = 'en'): ExtractionResul
     (profile as Record<keyof UserProfile, unknown>)[key] = value;
     const alias = aliases[key];
     if (alias) (profile as Record<keyof UserProfile, unknown>)[alias] = value;
-    fields.push({ key, label: LABELS[key], display });
+    fields.push({ key, label: LABELS[key] ?? key, display });
   };
 
   const income = extractIncome(text);
@@ -213,7 +213,7 @@ export function describeProfile(profile: UserProfile, lang: Lang): ExtractedFiel
   const fields: ExtractedField[] = [];
   const add = (key: keyof UserProfile, value: unknown, display: string) => {
     if (value === undefined) return;
-    fields.push({ key, label: LABELS[key], display });
+    fields.push({ key, label: LABELS[key] ?? key, display });
   };
 
   add('annualIncome', profile.annualIncome, `₹${(profile.annualIncome ?? 0).toLocaleString('en-IN')}`);

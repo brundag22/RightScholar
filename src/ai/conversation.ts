@@ -105,7 +105,9 @@ export function applyUserMessage(
   const extraction = extractProfile(trimmed, lang);
   const merged = normalizeProfile({ ...state.profile, ...extraction.profile });
 
-  const newlyUnderstood = describeProfile(extraction.profile, lang).map((field) => field.display);
+  const newlyUnderstood = describeProfile(extraction.profile, lang)
+    .filter((field) => state.profile[field.key] === undefined)
+    .map((field) => field.display);
   const askedFields = [...state.askedFields];
   const turn = increment(lang)[state.messages.length % 4];
   let reply: string;
@@ -125,15 +127,20 @@ export function applyUserMessage(
     if (context.results) results = context.results;
     reply = `${turn}. ${context.text}`;
   } else {
-    const nextMissing = criticalMissing(merged, askedFields);
-    if (nextMissing) askedFields.push(nextMissing);
     stage = 'gathering';
-    const base = newlyUnderstood.length
-      ? `${turn}: ${newlyUnderstood.join(', ')}.`
-      : lang === 'kn'
-        ? 'ಆ ವಿವರ ಇನ್ನೂ ದೊರಕಲಿಲ್ಲ.'
-        : 'I could not capture that detail yet.';
-    reply = nextMissing ? `${base} ${questionFor(nextMissing, lang)}` : `${base} ${questionFor('annual_income', lang)}`;
+    if (newlyUnderstood.length === 0 && askedFields.length > 0) {
+      // No new information: restate the pending question with varied phrasing.
+      reply = `${turn}. ${questionFor(askedFields[askedFields.length - 1], lang)}`;
+    } else {
+      const nextMissing = criticalMissing(merged, askedFields);
+      if (nextMissing) askedFields.push(nextMissing);
+      const base = newlyUnderstood.length
+        ? `${turn}: ${newlyUnderstood.join(', ')}.`
+        : lang === 'kn'
+          ? 'ಆ ವಿವರ ಇನ್ನೂ ದೊರಕಲಿಲ್ಲ.'
+          : 'I could not capture that detail yet.';
+      reply = nextMissing ? `${base} ${questionFor(nextMissing, lang)}` : `${base} ${questionFor('annual_income', lang)}`;
+    }
   }
 
   const userMessage: ChatMessage = { id: uid(), role: 'user', text: trimmed };

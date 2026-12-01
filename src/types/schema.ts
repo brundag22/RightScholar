@@ -108,7 +108,10 @@ export interface Scheme extends SchemeMeta {
   steps: Bio[];
   tags: Bio[];
   verifiedOn: string;
+  officialUrl: string;
 }
+
+export type DeadlineStatus = SchemeStatus;
 
 export interface DocRequirement {
   id: string;

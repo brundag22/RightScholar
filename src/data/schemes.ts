@@ -275,6 +275,7 @@ const makeScheme = (s: SchemeSeed): Scheme => {
     steps,
     tags: [bio(s.tagsEn, s.tagsKn)],
     verifiedOn: '2026-11-20',
+    officialUrl: s.url,
   };
 };
 
@@ -1294,7 +1295,7 @@ export const SCHEMES: Scheme[] = [
   quick({
     id: 'pmrf', en: 'Prime Minister’s Research Fellowship', kn: 'ಪ್ರಧಾನ ಮಂತ್ರಿ ಸಂಶೋಧನಾ ಫೆಲೋಶಿಪ್', provider: 'Central',
     benefit: 700000, benefitEn: '₹7,00,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹7,00,000',
-    url: 'https://pmrf.in/', deadline: '2027-03-10',
+    url: 'https://www.education.gov.in/', deadline: '2027-03-10',
     criteria: [eduMin('pg'), streamIn(['science', 'engineering'], bio('Science or engineering stream', 'ವಿಜ್ಞಾನ ಅಥವಾ ಎಂಜಿನಿಯರಿಂಗ್'))],
     docs: ['bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
     meta: metaOf(2018, 'Ministry of Education, Govt. of India', 'PMRF Portal',
