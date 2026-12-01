@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { BadgeCheck, CalendarClock, Check, ChevronDown, ClipboardCheck, Landmark, AlertCircle } from 'lucide-react';
+import { CalendarClock, Check, ChevronDown, ClipboardCheck, Landmark, AlertCircle } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { STRINGS } from '../i18n/translations';
@@ -49,12 +49,6 @@ export function SchemeCard({ result, lang, selected, onToggle }: Props) {
           {statusLabel}
           {status === 'CLOSING SOON' && days >= 0 ? ` · ${days}d` : ''}
         </span>
-        {eligible && (
-          <span className="pill !px-2 !py-1 !border-emerald-300/60 !text-emerald-700 dark:!text-emerald-300">
-            <BadgeCheck size={12} className="text-emerald-500" />
-            100%
-          </span>
-        )}
       </div>
 
       <button
