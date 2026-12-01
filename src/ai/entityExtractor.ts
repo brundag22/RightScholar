@@ -143,9 +143,24 @@ export function extractProfile(text: string, lang: Lang = 'en'): ExtractionResul
   const profile: UserProfile = {};
   const fields: ExtractedField[] = [];
 
+  const aliases: Partial<Record<keyof UserProfile, keyof UserProfile>> = {
+    annualIncome: 'annual_income',
+    category: 'category_code',
+    educationLevel: 'education_level',
+    stream: 'course_stream',
+    state: 'domicile_state',
+    farmerChild: 'is_farmer_child',
+    hosteller: 'is_hosteller',
+    pwd: 'is_pwd',
+    minority: 'is_minority',
+    rural: 'is_rural',
+  };
+
   const add = <K extends keyof UserProfile>(key: K, value: UserProfile[K], display: string) => {
     if (value === undefined) return;
     (profile as Record<keyof UserProfile, unknown>)[key] = value;
+    const alias = aliases[key];
+    if (alias) (profile as Record<keyof UserProfile, unknown>)[alias] = value;
     fields.push({ key, label: LABELS[key], display });
   };
 

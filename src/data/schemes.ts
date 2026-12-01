@@ -1,3 +1,4 @@
+import { deadlineStatus } from '../engine/matcher';
 import type {
   Bio,
   Category,
@@ -6,7 +7,9 @@ import type {
   DocRequirement,
   EducationLevel,
   Gender,
+  Provider,
   Scheme,
+  SchemeMeta,
   Stream,
 } from '../types';
 
@@ -234,23 +237,46 @@ interface SchemeSeed {
   stepsKn: string[];
   tagsEn: string;
   tagsKn: string;
+  meta?: SchemeMeta;
 }
 
-const makeScheme = (s: SchemeSeed): Scheme => ({
-  id: s.id,
-  title: bio(s.en, s.kn),
-  provider: s.provider,
-  benefit: s.benefit,
-  benefitLabel: bio(s.benefitEn, s.benefitKn),
-  deadline: s.deadline,
-  officialUrl: s.url,
-  summary: bio(s.aboutEn, s.aboutKn),
-  documents: s.docs,
-  criteria: s.criteria,
-  steps: s.stepsEn.map((step, i) => bio(step, s.stepsKn[i] ?? step)),
-  tags: [bio(s.tagsEn, s.tagsKn)],
-  verifiedOn: '2026-11-20',
-});
+const makeScheme = (s: SchemeSeed): Scheme => {
+  const m = s.meta ?? META[s.id] ?? defaultMeta(s);
+  const steps = s.stepsEn.map((step, i) => bio(step, s.stepsKn[i] ?? step));
+  const criteria = s.criteria;
+  return {
+    id: s.id,
+    name: s.en,
+    name_kn: s.kn,
+    provider: s.provider,
+    benefit_amount: s.benefit,
+    benefit_summary: s.benefitEn,
+    benefit_summary_kn: s.benefitKn,
+    year_launched: m.year_launched,
+    ministry_or_department: m.ministry_or_department,
+    portal_name: m.portal_name,
+    portal_overview: m.portal_overview,
+    renewal_rules: m.renewal_rules,
+    common_rejection_reasons: m.common_rejection_reasons,
+    deadline: s.deadline,
+    status: deadlineStatus(s.deadline),
+    last_verified_at: '2026-11-20',
+    official_url: s.url,
+    rules: criteria,
+    required_document_ids: s.docs,
+    application_steps: steps,
+    // Legacy aliases retained for the list components.
+    title: bio(s.en, s.kn),
+    benefit: s.benefit,
+    benefitLabel: bio(s.benefitEn, s.benefitKn),
+    summary: bio(s.aboutEn, s.aboutKn),
+    documents: s.docs,
+    criteria,
+    steps,
+    tags: [bio(s.tagsEn, s.tagsKn)],
+    verifiedOn: '2026-11-20',
+  };
+};
 
 const SSP_URL = 'https://ssp.postmatric.karnataka.gov.in/';
 const NSP_URL = 'https://scholarships.gov.in/';
@@ -270,6 +296,135 @@ const sspStepsKn = [
 ];
 
 const commonDocs = ['caste-cert', 'income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'];
+
+/* ------------------------------------------------------------------ *
+ * Administrative metadata (curated, offline)
+ * ------------------------------------------------------------------ */
+
+const SSP_DEPT = 'Department of Backward Classes Welfare, Govt. of Karnataka';
+const SOCIAL_DEPT = 'Department of Social Welfare, Govt. of Karnataka';
+const NSP_DEPT = 'Ministry of Education, Govt. of India';
+const AICTE_DEPT = 'All India Council for Technical Education (AICTE), Govt. of India';
+
+const SSP_OVERVIEW =
+  'The State Scholarship Portal is Karnataka’s single application window for post-matric scholarships. Applications open each academic year, are verified by the college nodal officer and the department, and approved amounts are paid by Direct Benefit Transfer into the student’s Aadhaar-seeded bank account.';
+const NSP_OVERVIEW =
+  'The National Scholarship Portal is the Government of India’s common scholarship application window. Students register once, submit scheme-specific applications within the announced window, and the sanctioned amount is credited through Direct Benefit Transfer after institute and ministry verification.';
+const AICTE_OVERVIEW =
+  'AICTE administers technical education scholarships through its student portal. Applications are submitted by the institution and student within the annual window; after verification, fee reimbursement or maintenance support is disbursed to the beneficiary’s bank account.';
+
+const COMMON_REJECTIONS = [
+  'Application submitted after the announced deadline',
+  'Income or category certificate missing, expired, or not matching the claimed category',
+  'Bank account not seeded with Aadhaar, causing DBT failure',
+  'College bonafide or previous-year marksheet not uploaded',
+];
+const RENEWAL =
+  'Renewal requires a fresh bonafide and marksheet each academic year, a current income certificate, satisfactory academic progress, and re-verification by the institution before the renewal window closes.';
+
+const metaOf = (
+  year_launched: number,
+  ministry_or_department: string,
+  portal_name: string,
+  portal_overview: string,
+  renewal_rules: string = RENEWAL,
+  common_rejection_reasons: string[] = COMMON_REJECTIONS,
+): SchemeMeta => ({
+  year_launched,
+  ministry_or_department,
+  portal_name,
+  portal_overview,
+  renewal_rules,
+  common_rejection_reasons,
+});
+
+const sspMeta = (year = 2018) => metaOf(year, SSP_DEPT, 'State Scholarship Portal (SSP)', SSP_OVERVIEW);
+const nspMeta = (year = 2015) => metaOf(year, NSP_DEPT, 'National Scholarship Portal (NSP)', NSP_OVERVIEW);
+const aicteMeta = (year = 2014) =>
+  metaOf(year, AICTE_DEPT, 'AICTE Scholarship Portal (SAMS)', AICTE_OVERVIEW);
+
+const META: Record<string, SchemeMeta> = {
+  'ssp-sc-st': sspMeta(),
+  'ssp-obc-1': sspMeta(2016),
+  'ssp-obc-2a': sspMeta(2016),
+  'ssp-obc-2b': sspMeta(2016),
+  'ssp-obc-3a': sspMeta(2016),
+  'ssp-obc-3b': sspMeta(2016),
+  vidyasiri: metaOf(2014, SSP_DEPT, 'Vidyasiri Scholarship Portal',
+    'Vidyasiri provides residential schooling and hostel support to students from backward classes. Applications are invited annually through the Vidyasiri portal, verified by the institution, and the approved hostel and maintenance amounts are paid by DBT.'),
+  'labour-welfare': metaOf(2010, 'Karnataka Labour Welfare Board', 'KLWB Online Services',
+    'The Labour Welfare Board supports the education of children of registered labourers. Applications are made online with a labour registration number and are disbursed by DBT after board verification.'),
+  'raitha-vidya-nidhi': metaOf(2015, 'Department of Agriculture, Govt. of Karnataka', 'Raitha Vidya Nidhi Portal',
+    'Raitha Vidya Nidhi assists children of farmer families in higher professional study. Applications open annually, are verified with a Raitha certificate from the Tahsildar, and benefits are credited by DBT.'),
+  'arivu-loan': metaOf(2016, 'Department of Higher Education, Govt. of Karnataka', 'Arivu Education Loan Portal',
+    'Arivu offers interest-free educational loans for professional courses in Karnataka. Applications are processed online with bank verification, and the sanctioned loan is disbursed directly to the institution or student account.'),
+  'minority-postmatric': metaOf(2014, 'Minorities Welfare Department, Govt. of Karnataka', 'Karnataka Minority Scholarship Portal',
+    'This scholarship supports minority community students in post-matriculate studies. Applications are verified by the department and the benefit is paid by DBT into the student’s bank account.'),
+  'scst-prize-money': metaOf(2011, SOCIAL_DEPT, 'State Scholarship Portal (SSP)', SSP_OVERVIEW),
+  'karnataka-pwd': metaOf(2012, 'Department of Empowerment of Persons with Disabilities, Govt. of Karnataka',
+    'Karnataka PwD Scholarship Portal',
+    'The disability scholarship supports persons with disabilities pursuing studies in Karnataka. Applications are verified using a valid disability certificate and income proof, and assistance is credited by DBT.'),
+  'nsp-central-sector': nspMeta(2013),
+  'aicte-pragati': aicteMeta(2014),
+  'aicte-saksham': aicteMeta(2015),
+  'aicte-swanath': aicteMeta(2018),
+  'nsp-minority': nspMeta(2014),
+  'top-class-scst': nspMeta(2011),
+  nmms: nspMeta(2008),
+  'pm-yasasvi': nspMeta(2021),
+  'inspire-she': metaOf(2014, 'Department of Science and Technology, Govt. of India', 'INSPIRE Portal',
+    'INSPIRE supports girls in science and engineering. Applications are submitted online with academic details and are paid as an annual scholarship after selection and verification.'),
+  'begum-hazrat-mahal': nspMeta(2013),
+};
+
+function defaultMeta(s: SchemeSeed): SchemeMeta {
+  if (s.provider === 'AICTE') return aicteMeta();
+  if (s.provider === 'Central' || s.provider === 'UGC') return nspMeta();
+  return sspMeta();
+}
+
+/** Compact seed helper for the expanded directory. */
+interface QuickSeed {
+  id: string;
+  en: string;
+  kn: string;
+  provider: Provider;
+  benefit: number;
+  benefitEn: string;
+  benefitKn: string;
+  url: string;
+  criteria: Criterion[];
+  docs: string[];
+  meta: SchemeMeta;
+  aboutEn: string;
+  aboutKn: string;
+  tagsEn: string;
+  tagsKn: string;
+  deadline?: string;
+  stepsEn?: string[];
+  stepsKn?: string[];
+}
+
+const PORTAL_STEPS_EN = [
+  'Register on the official portal using student or parent credentials.',
+  'Complete the scheme application and upload the required certificates.',
+  'Submit the application for institution / department verification.',
+  'Track approval and payment status on the portal dashboard.',
+];
+const PORTAL_STEPS_KN = [
+  'ವಿದ್ಯಾರ್ಥಿ ಅಥವಾ ಪೋಷಕರ ರುಚಿಪತ್ರದಿಂದ ಅಧಿಕೃತ ಪೋರ್ಟಲ್‍ನಲ್ಲಿ ನೋಂದಣಿ ಮಾಡಿ.',
+  'ಯೋಜನೆಯ ಅರ್ಜಿ ಪೂರ್ಣಗೊಳಿಸಿ ಅಗತ್ಯ ಪ್ರಮಾಣಪತ್ರಗಳನ್ನು ಅಪ್‍ಲೋಡ್ ಮಾಡಿ.',
+  'ಸಂಸ್ಥೆ / ಇಲಾಖೆ ಪರಿಶೀಲನೆಗಾಗಿ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ.',
+  'ಪೋರ್ಟಲ್‍ನಲ್ಲಿ ಅನುಮೋದನೆ ಮತ್ತು ಪಾವತಿ ಸ್ಥಿತಿ ಪರಿಶೀಲಿಸಿ.',
+];
+
+const quick = (seed: QuickSeed): Scheme =>
+  makeScheme({
+    ...seed,
+    deadline: seed.deadline ?? '2027-03-30',
+    stepsEn: seed.stepsEn ?? PORTAL_STEPS_EN,
+    stepsKn: seed.stepsKn ?? PORTAL_STEPS_KN,
+  });
 
 export const SCHEMES: Scheme[] = [
   makeScheme({
@@ -932,53 +1087,252 @@ export const SCHEMES: Scheme[] = [
     tagsEn: 'Minority girls',
     tagsKn: 'ಅಲ್ಪಸಂಖ್ಯಾತ ವಿದ್ಯಾರ್ಥಿನಿಯರು',
   }),
+
+  quick({
+    id: 'kalike-bhagya', en: 'Kalike Bhagya Yojane', kn: 'ಕಲಿಕೆ ಭಾಗ್ಯ ಯೋಜನೆ', provider: 'State',
+    benefit: 12000, benefitEn: '₹12,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹12,000',
+    url: SSP_URL, deadline: '2027-02-28',
+    criteria: [inCategories(['SC', 'ST']), incomeMax(100000), eduMin('diploma')],
+    docs: ['caste-cert', 'income-cert', 'bonafide', 'bank-passbook', 'aadhaar'],
+    meta: sspMeta(2017), aboutEn: 'Educational assistance for SC/ST students from low-income families in Karnataka.',
+    aboutKn: 'ಕಡಿಮೆ ಆದಾಯದ ಎಸ್‍ಸಿ/ಎಸ್‍ಟಿ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಶೈಕ್ಷಣಿಕ ನೆರವು.', tagsEn: 'SC / ST', tagsKn: 'ಎಸ್‍ಸಿ / ಎಸ್‍ಟಿ',
+  }),
+  quick({
+    id: 'bhagyalakshmi', en: 'Bhagya Lakshmi Scheme', kn: 'ಭಾಗ್ಯಲಕ್ಷ್ಮೀ ಯೋಜನೆ', provider: 'State',
+    benefit: 10000, benefitEn: '₹10,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹10,000',
+    url: 'https://ssp.postmatric.karnataka.gov.in/', deadline: '2027-03-05',
+    criteria: [genderIs('female'), inCategories(['SC', 'ST']), incomeMax(150000), eduMin('school')],
+    docs: ['caste-cert', 'income-cert', 'bonafide', 'bank-passbook', 'aadhaar'],
+    meta: sspMeta(2018), aboutEn: 'Girl-child education support for SC/ST families in Karnataka.',
+    aboutKn: 'ಕರ್ನಾಟಕದ ಎಸ್‍ಸಿ/ಎಸ್‍ಟಿ ಕುಟುಂಬಗಳ ಹುಡುಗಿಯರ ಶಿಕ್ಷಣಕ್ಕೆ ನೆರವು.', tagsEn: 'Girl child', tagsKn: 'ಹುಡುಗಿ',
+  }),
+  quick({
+    id: 'karnataka-ews-fee-waiver', en: 'Karnataka EWS Fee Waiver', kn: 'ಕರ್ನಾಟಕ ಇಡಬ್ಲ್ಯುಎಸ್ ಶುಲ್ಕ ಮನ್ನಾ', provider: 'State',
+    benefit: 30000, benefitEn: 'Fee waiver up to ₹30,000', benefitKn: '₹30,000 ವರೆಗೆ ಶುಲ್ಕ ಮನ್ನಾ',
+    url: SSP_URL, deadline: '2027-03-20',
+    criteria: [inCategories(['General']), incomeMax(100000), eduMin('diploma')],
+    docs: ['income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    meta: metaOf(2019, SSP_DEPT, 'State Scholarship Portal (SSP)', SSP_OVERVIEW),
+    aboutEn: 'Fee reimbursement for economically weaker sections in the General category.',
+    aboutKn: 'ಜನರಲ್ ವರ್ಗದ ಆರ್ಥಿಕವಾಗಿ ದುರ್ಬಲ ವಿದ್ಯಾರ್ಥಿಗಳ ಶುಲ್ಕ ಮರುಪಾವತಿ.', tagsEn: 'EWS', tagsKn: 'ಇಡಬ್ಲ್ಯುಎಸ್',
+  }),
+  quick({
+    id: 'scst-hostel-freeship', en: 'SC / ST Hostel Freeship', kn: 'ಎಸ್‍ಸಿ / ಎಸ್‍ಟಿ ವಸತಿ ಉಚಿತ ವಿದ್ಯಾರ್ಥಿ ವೇತನ', provider: 'State',
+    benefit: 22000, benefitEn: '₹22,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹22,000',
+    url: SSP_URL, deadline: '2027-02-20',
+    criteria: [inCategories(['SC', 'ST']), incomeMax(250000), eduMin('diploma'),
+      flag('hosteller', bio('Hosteller status', 'ವಸತಿ ನಿಲಯದ ಸ್ಥಿತಿ'))],
+    docs: [...commonDocs, 'hostel-proof'],
+    meta: sspMeta(2012), aboutEn: 'Hostel fee support for SC/ST students living in institutional hostels.',
+    aboutKn: 'ಸಂಸ್ಥೆಯ ಹಾಸ್ಟೆಲ್‍ನಲ್ಲಿರುವ ಎಸ್‍ಸಿ/ಎಸ್‍ಟಿ ವಿದ್ಯಾರ್ಥಿಗಳ ಹಾಸ್ಟೆಲ್ ಶುಲ್ಕ ನೆರವು.', tagsEn: 'Hostel', tagsKn: 'ಹಾಸ್ಟೆಲ್',
+  }),
+  quick({
+    id: 'obc-hostel-freeship', en: 'OBC Hostel Freeship', kn: 'ಒಬಿಸಿ ವಸತಿ ಉಚಿತ ವಿದ್ಯಾರ್ಥಿ ವೇತನ', provider: 'State',
+    benefit: 20000, benefitEn: '₹20,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹20,000',
+    url: SSP_URL, deadline: '2027-02-20',
+    criteria: [inCategories(['OBC-1', 'OBC-2A', 'OBC-2B', 'OBC-3A', 'OBC-3B']), incomeMax(150000), eduMin('diploma'),
+      flag('hosteller', bio('Hosteller status', 'ವಸತಿ ನಿಲಯದ ಸ್ಥಿತಿ'))],
+    docs: [...commonDocs, 'hostel-proof'],
+    meta: sspMeta(2012), aboutEn: 'Hostel assistance for OBC students from low-income families.',
+    aboutKn: 'ಕಡಿಮೆ ಆದಾಯದ ಒಬಿಸಿ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಹಾಸ್ಟೆಲ್ ನೆರವು.', tagsEn: 'Hostel', tagsKn: 'ಹಾಸ್ಟೆಲ್',
+  }),
+  quick({
+    id: 'minority-hostel-freeship', en: 'Minority Hostel Freeship', kn: 'ಅಲ್ಪಸಂಖ್ಯಾತ ವಸತಿ ಉಚಿತ ವಿದ್ಯಾರ್ಥಿ ವೇತನ', provider: 'State',
+    benefit: 20000, benefitEn: '₹20,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹20,000',
+    url: 'https://mosc.karnataka.gov.in/', deadline: '2027-02-22',
+    criteria: [flag('minority', bio('Minority community', 'ಅಲ್ಪಸಂಖ್ಯಾತ ಸಮುದಾಯ')), incomeMax(200000), eduMin('diploma'),
+      flag('hosteller', bio('Hosteller status', 'ವಸತಿ ನಿಲಯದ ಸ್ಥಿತಿ'))],
+    docs: [...commonDocs, 'minority-cert', 'hostel-proof'],
+    meta: metaOf(2013, 'Minorities Welfare Department, Govt. of Karnataka', 'Karnataka Minority Scholarship Portal',
+      'Minority hostel freeship covers hostel and maintenance costs for eligible minority students. Applications are made annually and paid through DBT after institution verification.'),
+    aboutEn: 'Hostel support for students from minority communities.', aboutKn: 'ಅಲ್ಪಸಂಖ್ಯಾತ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಹಾಸ್ಟೆಲ್ ನೆರವು.',
+    tagsEn: 'Minority', tagsKn: 'ಅಲ್ಪಸಂಖ್ಯಾತ',
+  }),
+  quick({
+    id: 'karnataka-merit-scholarship', en: 'Karnataka Merit Scholarship', kn: 'ಕರ್ನಾಟಕ ಸಾಧನ ವಿದ್ಯಾರ್ಥಿ ವೇತನ', provider: 'State',
+    benefit: 15000, benefitEn: '₹15,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹15,000',
+    url: SSP_URL, deadline: '2027-01-31',
+    criteria: [incomeMax(300000), eduMin('ug')],
+    docs: ['income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    meta: sspMeta(2010), aboutEn: 'Merit scholarship for high-achieving students in Karnataka higher education.',
+    aboutKn: 'ಕರ್ನಾಟಕದ ಉನ್ನತ ಶಿಕ್ಷಣದ ಸಾಧಕ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.', tagsEn: 'Merit', tagsKn: 'ಸಾಧನ',
+  }),
+  quick({
+    id: 'karnataka-rural-merit', en: 'Karnataka Rural Merit Scholarship', kn: 'ಕರ್ನಾಟಕ ಗ್ರಾಮೀಣ ಸಾಧನ ವಿದ್ಯಾರ್ಥಿ ವೇತನ', provider: 'State',
+    benefit: 10000, benefitEn: '₹10,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹10,000',
+    url: SSP_URL, deadline: '2027-01-25',
+    criteria: [flag('rural', bio('Rural family', 'ಗ್ರಾಮೀಣ ಕುಟುಂಬ')), incomeMax(200000), eduMin('school')],
+    docs: ['residence-cert', 'income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    meta: sspMeta(2011), aboutEn: 'Recognition scholarship for meritorious students from rural families.',
+    aboutKn: 'ಗ್ರಾಮೀಣ ಕುಟುಂಬಗಳ ಸಾಧಕ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಪ್ರೋತ್ಸಾಹ.', tagsEn: 'Rural', tagsKn: 'ಗ್ರಾಮೀಣ',
+  }),
+  quick({
+    id: 'labour-child-education', en: 'KLWB Child Education Assistance', kn: 'ಕೆಎಲ್‍ಡಬ್ಲ್ಯುಬಿ ಮಕ್ಕಳ ಶಿಕ್ಷಣ ನೆರವು', provider: 'State',
+    benefit: 18000, benefitEn: '₹18,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹18,000',
+    url: 'https://klwb.karnataka.gov.in/', deadline: '2027-02-10',
+    criteria: [flag('labourFamily', bio('Parent registered as a labourer', 'ಪೋಷಕರು ಕಾರ್ಮಿಕರಾಗಿ ನೋಂದಣಿಯಾಗಿರಬೇಕು')), incomeMax(250000), eduMin('school')],
+    docs: ['labour-card', 'income-cert', 'bonafide', 'bank-passbook', 'aadhaar'],
+    meta: metaOf(2009, 'Karnataka Labour Welfare Board', 'KLWB Online Services',
+      'The Board provides educational assistance to children of registered labourers. Applications require a valid labour registration and are settled by DBT after board verification.'),
+    aboutEn: 'School and college education support for children of registered labourers.',
+    aboutKn: 'ನೋಂದಣಿಯಾದ ಕಾರ್ಮಿಕರ ಮಕ್ಕಳ ಶಿಕ್ಷಣ ನೆರವು.', tagsEn: 'Labour family', tagsKn: 'ಕಾರ್ಮಿಕ ಕುಟುಂಬ',
+  }),
+  quick({
+    id: 'raitha-vidya-nidhi-pg', en: 'Raitha Vidya Nidhi — Postgraduate', kn: 'ರೈತ ವಿದ್ಯಾ ನಿಧಿ — ಸ್ನಾತಕೋತ್ತರ', provider: 'State',
+    benefit: 60000, benefitEn: '₹60,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹60,000',
+    url: 'https://raithavidyanidhi.karnataka.gov.in/', deadline: '2027-02-10',
+    criteria: [flag('farmerChild', bio('Child of a farmer family', 'ರೈತ ಕುಟುಂಬದ ಮಗು')),
+      flag('rural', bio('Rural family', 'ಗ್ರಾಮೀಣ ಕುಟುಂಬ')), incomeMax(200000), eduMin('pg')],
+    docs: ['farmer-cert', 'income-cert', 'bonafide', 'bank-passbook', 'aadhaar'],
+    meta: metaOf(2016, 'Department of Agriculture, Govt. of Karnataka', 'Raitha Vidya Nidhi Portal',
+      'Postgraduate assistance for children of farmer families. Applications are verified with Raitha records and disbursed by DBT.'),
+    aboutEn: 'Postgraduate support for rural farmer families in Karnataka.',
+    aboutKn: 'ಕರ್ನಾಟಕದ ಗ್ರಾಮೀಣ ರೈತ ಕುಟುಂಬಗಳಿಗೆ ಸ್ನಾತಕೋತ್ತರ ನೆರವು.', tagsEn: 'Farmer family', tagsKn: 'ರೈತ ಕುಟುಂಬ',
+  }),
+  quick({
+    id: 'karnataka-pwd-hostel', en: 'Karnataka PwD Hostel Support', kn: 'ಕರ್ನಾಟಕ ಅಂಗವಿಕಲ ವಸತಿ ನೆರವು', provider: 'State',
+    benefit: 25000, benefitEn: '₹25,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹25,000',
+    url: 'https://pwd.karnataka.gov.in/', deadline: '2027-02-25',
+    criteria: [flag('pwd', bio('Person with disability (40% or more)', 'ಅಂಗವಿಕಲತೆ (40% ಅಥವಾ ಹೆಚ್ಚು)')),
+      incomeMax(500000), eduMin('diploma'), flag('hosteller', bio('Hosteller status', 'ವಸತಿ ನಿಲಯದ ಸ್ಥಿತಿ'))],
+    docs: ['disability-cert', 'income-cert', 'bonafide', 'hostel-proof', 'bank-passbook', 'aadhaar'],
+    meta: metaOf(2015, 'Department of Empowerment of Persons with Disabilities, Govt. of Karnataka',
+      'Karnataka PwD Scholarship Portal', 'Hostel support for persons with disabilities in technical and degree programmes, verified through a disability certificate and paid by DBT.'),
+    aboutEn: 'Residential hostel assistance for differently-abled students.',
+    aboutKn: 'ಅಂಗವಿಕಲ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ವಸತಿ ನಿಲಯ ನೆರವು.', tagsEn: 'PwD', tagsKn: 'ಅಂಗವಿಕಲ',
+  }),
+  quick({
+    id: 'karnataka-scst-stipend', en: 'SC / ST Student Stipend', kn: 'ಎಸ್‍ಸಿ / ಎಸ್‍ಟಿ ವಿದ್ಯಾರ್ಥಿ ವೇತನ', provider: 'State',
+    benefit: 8000, benefitEn: '₹8,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹8,000',
+    url: SSP_URL, deadline: '2027-03-18',
+    criteria: [inCategories(['SC', 'ST']), incomeMax(250000), eduMin('school')],
+    docs: ['caste-cert', 'income-cert', 'bonafide', 'bank-passbook', 'aadhaar'],
+    meta: sspMeta(2013), aboutEn: 'Maintenance stipend for SC/ST students in schools and colleges.',
+    aboutKn: 'ಶಾಲೆ ಮತ್ತು ಕಾಲೇಜುಗಳ ಎಸ್‍ಸಿ/ಎಸ್‍ಟಿ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ನಿರ್ವಹಣೆ ವೇತನ.', tagsEn: 'SC / ST', tagsKn: 'ಎಸ್‍ಸಿ / ಎಸ್‍ಟಿ',
+  }),
+  quick({
+    id: 'karnataka-obc-stipend', en: 'OBC Student Stipend', kn: 'ಒಬಿಸಿ ವಿದ್ಯಾರ್ಥಿ ವೇತನ', provider: 'State',
+    benefit: 7000, benefitEn: '₹7,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹7,000',
+    url: SSP_URL, deadline: '2027-03-18',
+    criteria: [inCategories(['OBC-1', 'OBC-2A', 'OBC-2B', 'OBC-3A', 'OBC-3B']), incomeMax(150000), eduMin('school')],
+    docs: ['caste-cert', 'income-cert', 'bonafide', 'bank-passbook', 'aadhaar'],
+    meta: sspMeta(2013), aboutEn: 'Maintenance stipend for OBC students from low-income families.',
+    aboutKn: 'ಕಡಿಮೆ ಆದಾಯದ ಒಬಿಸಿ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ನಿರ್ವಹಣೆ ವೇತನ.', tagsEn: 'OBC', tagsKn: 'ಒಬಿಸಿ',
+  }),
+  quick({
+    id: 'karnataka-minority-merit', en: 'Karnataka Minority Merit Scholarship', kn: 'ಕರ್ನಾಟಕ ಅಲ್ಪಸಂಖ್ಯಾತ ಸಾಧನ ವಿದ್ಯಾರ್ಥಿ ವೇತನ', provider: 'State',
+    benefit: 12000, benefitEn: '₹12,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹12,000',
+    url: 'https://mosc.karnataka.gov.in/', deadline: '2027-03-12',
+    criteria: [flag('minority', bio('Minority community', 'ಅಲ್ಪಸಂಖ್ಯಾತ ಸಮುದಾಯ')), incomeMax(250000), eduMin('ug')],
+    docs: ['minority-cert', 'income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    meta: metaOf(2014, 'Minorities Welfare Department, Govt. of Karnataka', 'Karnataka Minority Scholarship Portal',
+      'Merit scholarship for minority community students in higher education, processed annually and paid by DBT.'),
+    aboutEn: 'Merit-based scholarship for minority community undergraduates.',
+    aboutKn: 'ಅಲ್ಪಸಂಖ್ಯಾತ ಪದವಿ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಸಾಧನ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.', tagsEn: 'Minority', tagsKn: 'ಅಲ್ಪಸಂಖ್ಯಾತ',
+  }),
+  quick({
+    id: 'karnataka-girl-education', en: 'Karnataka Girl Education Scholarship', kn: 'ಕರ್ನಾಟಕ ಬಾಲಿಕಾ ಶಿಕ್ಷಣ ವಿದ್ಯಾರ್ಥಿ ವೇತನ', provider: 'State',
+    benefit: 9000, benefitEn: '₹9,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹9,000',
+    url: SSP_URL, deadline: '2027-03-08',
+    criteria: [genderIs('female'), flag('rural', bio('Rural family', 'ಗ್ರಾಮೀಣ ಕುಟುಂಬ')), incomeMax(200000), eduMin('school')],
+    docs: ['residence-cert', 'income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    meta: sspMeta(2018), aboutEn: 'Scholarship encouraging girls’ education in rural Karnataka.',
+    aboutKn: 'ಗ್ರಾಮೀಣ ಕರ್ನಾಟಕದ ಹುಡುಗಿಯರ ಶಿಕ್ಷಣಕ್ಕೆ ಪ್ರೋತ್ಸಾಹ.', tagsEn: 'Girl child', tagsKn: 'ಹುಡುಗಿ',
+  }),
+  quick({
+    id: 'nsp-merit-cum-means', en: 'Merit-cum-Means Scholarship (Minority)', kn: 'ಸಾಧನ-ಆದಾಯ ವಿದ್ಯಾರ್ಥಿ ವೇತನ (ಅಲ್ಪಸಂಖ್ಯಾತ)', provider: 'Central',
+    benefit: 25000, benefitEn: 'Up to ₹25,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹25,000 ವರೆಗೆ',
+    url: NSP_URL, deadline: '2027-03-22',
+    criteria: [flag('minority', bio('Minority community', 'ಅಲ್ಪಸಂಖ್ಯಾತ ಸಮುದಾಯ')), incomeMax(250000), eduMin('diploma')],
+    docs: ['minority-cert', 'income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    meta: nspMeta(2014), aboutEn: 'Central merit-cum-means scholarship for minority students in professional courses.',
+    aboutKn: 'ಅಲ್ಪಸಂಖ್ಯಾತ ವೃತ್ತಿಪರ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಕೇಂದ್ರ ಸಾಧನ-ಆದಾಯ ವೇತನ.', tagsEn: 'Minority', tagsKn: 'ಅಲ್ಪಸಂಖ್ಯಾತ',
+  }),
+  quick({
+    id: 'nsp-post-matric-pwd', en: 'Post-Matric Scholarship for Persons with Disabilities', kn: 'ಅಂಗವಿಕಲರಿಗೆ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ ವಿದ್ಯಾರ್ಥಿ ವೇತನ', provider: 'Central',
+    benefit: 40000, benefitEn: 'Up to ₹40,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹40,000 ವರೆಗೆ',
+    url: NSP_URL, deadline: '2027-03-25',
+    criteria: [flag('pwd', bio('Person with disability (40% or more)', 'ಅಂಗವಿಕಲತೆ (40% ಅಥವా ಹೆಚ್ಚು)')),
+      incomeMax(250000), eduMin('diploma')],
+    docs: ['disability-cert', 'income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    meta: nspMeta(2013), aboutEn: 'Central post-matric support for students with disabilities.',
+    aboutKn: 'ಅಂಗವಿಕಲ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಕೇಂದ್ರ ನೆರವು.', tagsEn: 'PwD', tagsKn: 'ಅಂಗವಿಕಲ',
+  }),
+  quick({
+    id: 'ugc-fellowship-scst', en: 'UGC National Fellowship for SC/ST', kn: 'ಯುಜಿಸಿ ಎಸ್‍ಸಿ/ಎಸ್‍ಟಿ ರಾಷ್ಟ್ರೀಯ ಫೆಲೋಶಿಪ್', provider: 'UGC',
+    benefit: 310000, benefitEn: '₹3,10,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹3,10,000',
+    url: 'https://ugc.gov.in/', deadline: '2027-02-28',
+    criteria: [inCategories(['SC', 'ST']), eduMin('pg')],
+    docs: ['caste-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    meta: metaOf(2015, 'University Grants Commission (UGC), Govt. of India', 'UGC National Fellowship Portal',
+      'UGC fellowships support SC/ST scholars pursuing M.Phil and PhD. Applications are invited annually through the UGC portal and fellowships are paid directly to the scholar’s account.'),
+    aboutEn: 'Research fellowship for SC/ST students in M.Phil / PhD programmes.',
+    aboutKn: 'ಎಸ್‍ಸಿ/ಎಸ್‍ಟಿ ಸಂಶೋಧಕರಿಗೆ ರಾಷ್ಟ್ರೀಯ ಫೆಲೋಶಿಪ್.', tagsEn: 'Research', tagsKn: 'ಸಂಶೋಧನೆ',
+  }),
+  quick({
+    id: 'ugc-fellowship-obc', en: 'UGC National Fellowship for OBC', kn: 'ಯುಜಿಸಿ ಒಬಿಸಿ ರಾಷ್ಟ್ರೀಯ ಫೆಲೋಶಿಪ್', provider: 'UGC',
+    benefit: 310000, benefitEn: '₹3,10,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹3,10,000',
+    url: 'https://ugc.gov.in/', deadline: '2027-02-28',
+    criteria: [inCategories(['OBC-1', 'OBC-2A', 'OBC-2B', 'OBC-3A', 'OBC-3B']), eduMin('pg')],
+    docs: ['caste-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    meta: metaOf(2017, 'University Grants Commission (UGC), Govt. of India', 'UGC National Fellowship Portal',
+      'UGC fellowships support OBC scholars in research programmes. Selection is made through an annual national window and payments are made directly to the fellow.'),
+    aboutEn: 'Research fellowship for OBC students in M.Phil / PhD programmes.',
+    aboutKn: 'ಒಬಿಸಿ ಸಂಶೋಧಕರಿಗೆ ರಾಷ್ಟ್ರೀಯ ಫೆಲೋಶಿಪ್.', tagsEn: 'Research', tagsKn: 'ಸಂಶೋಧನೆ',
+  }),
+  quick({
+    id: 'ugc-jrf', en: 'UGC Junior Research Fellowship', kn: 'ಯುಜಿಸಿ ಕಿರಿಯ ಸಂಶೋಧನಾ ಫೆಲೋಶಿಪ್', provider: 'UGC',
+    benefit: 290000, benefitEn: '₹2,90,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹2,90,000',
+    url: 'https://ugc.gov.in/', deadline: '2027-01-31',
+    criteria: [eduMin('pg')],
+    docs: ['bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    meta: metaOf(2010, 'University Grants Commission (UGC), Govt. of India', 'UGC NET / JRF Portal',
+      'The Junior Research Fellowship is awarded through the UGC NET examination. Selected candidates receive a monthly fellowship and annual contingency grant during their research.'),
+    aboutEn: 'Fellowship for candidates qualifying UGC NET for research.',
+    aboutKn: 'ಯುಜಿಸಿ ನೆಟ್ ಅರ್ಹತೆ ಪಡೆದ ಸಂಶೋಧಕರಿಗೆ ಫೆಲೋಶಿಪ್.', tagsEn: 'Research', tagsKn: 'ಸಂಶೋಧನೆ',
+  }),
+  quick({
+    id: 'pmrf', en: 'Prime Minister’s Research Fellowship', kn: 'ಪ್ರಧಾನ ಮಂತ್ರಿ ಸಂಶೋಧನಾ ಫೆಲೋಶಿಪ್', provider: 'Central',
+    benefit: 700000, benefitEn: '₹7,00,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹7,00,000',
+    url: 'https://pmrf.in/', deadline: '2027-03-10',
+    criteria: [eduMin('pg'), streamIn(['science', 'engineering'], bio('Science or engineering stream', 'ವಿಜ್ಞಾನ ಅಥವಾ ಎಂಜಿನಿಯರಿಂಗ್'))],
+    docs: ['bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    meta: metaOf(2018, 'Ministry of Education, Govt. of India', 'PMRF Portal',
+      'PMRF identifies and nurtures research talent in science and engineering. Applications are submitted through the PMRF portal with institute nomination and selected fellows receive a monthly stipend and research grant.'),
+    aboutEn: 'Premier research fellowship for doctoral students in science and engineering.',
+    aboutKn: 'ವಿಜ್ಞಾನ ಮತ್ತು ಎಂಜಿನಿಯರಿಂಗ್ ಪಿಎಚ್‍ಡಿ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಉನ್ನತ ಫೆಲೋಶಿಪ್.', tagsEn: 'Research', tagsKn: 'ಸಂಶೋಧನೆ',
+  }),
+  quick({
+    id: 'inspire-phd', en: 'INSPIRE Fellowship (PhD)', kn: 'ಇನ್‍ಸ್ಪೈರ್ ಫೆಲೋಶಿಪ್ (ಪಿಎಚ್‍ಡಿ)', provider: 'Central',
+    benefit: 180000, benefitEn: '₹1,80,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹1,80,000',
+    url: 'https://inspire.gov.in/', deadline: '2027-03-15',
+    criteria: [eduMin('pg'), streamIn(['science', 'engineering'], bio('Science or engineering stream', 'ವಿಜ್ಞಾನ ಅಥವಾ ಎಂಜಿನಿಯರಿಂಗ್'))],
+    docs: ['bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    meta: metaOf(2009, 'Department of Science and Technology, Govt. of India', 'INSPIRE Portal',
+      'INSPIRE Fellowship supports PhD scholars in science and technology. Applications are made online with a research proposal and are renewed annually based on progress reports.'),
+    aboutEn: 'Doctoral fellowship for science and technology scholars.',
+    aboutKn: 'ವಿಜ್ಞಾನ ಮತ್ತು ತಂತ್ರಜ್ಞಾನ ಪಿಎಚ್‍ಡಿ ವಿದ್ಯಾರ್ಥಿಗಳ ಫೆಲೋಶಿಪ್.', tagsEn: 'Research', tagsKn: 'ಸಂಶೋಧನೆ',
+  }),
+  quick({
+    id: 'nsp-central-sector-pg', en: 'Central Sector Scholarship — Postgraduate', kn: 'ಕೇಂದ್ರ ಕ್ಷೇತ್ರ ವಿದ್ಯಾರ್ಥಿ ವೇತನ — ಸ್ನಾತಕೋತ್ತರ', provider: 'Central',
+    benefit: 25000, benefitEn: '₹25,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹25,000',
+    url: NSP_URL, deadline: '2027-02-18',
+    criteria: [incomeMax(250000), eduMin('pg')],
+    docs: ['income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    meta: nspMeta(2013), aboutEn: 'Merit-cum-means scholarship continuing into postgraduate study.',
+    aboutKn: 'ಸ್ನಾತಕೋತ್ತರ ಹಂತದ ಸಾಧನ-ಆದಾಯ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.', tagsEn: 'Merit', tagsKn: 'ಸಾಧನ',
+  }),
+  quick({
+    id: 'ugc-fellowship-pwd', en: 'National Fellowship for Persons with Disabilities', kn: 'ಅಂಗವಿಕಲರಿಗೆ ರಾಷ್ಟ್ರೀಯ ಫೆಲೋಶಿಪ್', provider: 'UGC',
+    benefit: 310000, benefitEn: '₹3,10,000 / year', benefitKn: 'ವರ್ಷಕ್ಕೆ ₹3,10,000',
+    url: 'https://ugc.gov.in/', deadline: '2027-03-01',
+    criteria: [flag('pwd', bio('Person with disability (40% or more)', 'ಅಂಗವಿಕಲತೆ (40% ಅಥವಾ ಹೆಚ್ಚು)')), eduMin('pg')],
+    docs: ['disability-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    meta: metaOf(2017, 'University Grants Commission (UGC), Govt. of India', 'UGC National Fellowship Portal',
+      'This fellowship supports persons with disabilities pursuing M.Phil and PhD. Selection through a national window and annual renewal based on progress.'),
+    aboutEn: 'Research fellowship for persons with disabilities.',
+    aboutKn: 'ಅಂಗವಿಕಲ ಸಂಶೋಧಕರಿಗೆ ರಾಷ್ಟ್ರೀಯ ಫೆಲೋಶಿಪ್.', tagsEn: 'PwD', tagsKn: 'ಅಂಗವಿಕಲ',
+  }),
 ];
 
 export const SCHEME_COUNT = SCHEMES.length;
-
-export const DEMO_PERSONAS: Array<{ id: string; label: Bio; profile: import('../types').UserProfile }> = [
-  {
-    id: 'engineering-girl',
-    label: bio('2nd-Yr B.E. Girl • Farmer Family • ₹1.2L • 2A', '2ನೇ ವರ್ಷ B.E. ವಿದ್ಯಾರ್ಥಿನಿ • ರೈತ ಕುಟುಂಬ • ₹1.2L • 2A'),
-    profile: {
-      annualIncome: 120000,
-      category: 'OBC-2A',
-      educationLevel: 'ug',
-      course: 'B.E. 2nd year',
-      stream: 'engineering',
-      gender: 'female',
-      rural: true,
-      farmerChild: true,
-      state: 'Karnataka',
-    },
-  },
-  {
-    id: 'diploma-sc-hosteller',
-    label: bio('Diploma SC Hosteller • ₹1.8L', 'ಡಿಪ್ಲೊಮಾ ಎಸ್‍ಸಿ ವಸತಿ ವಿದ್ಯಾರ್ಥಿ • ₹1.8L'),
-    profile: {
-      annualIncome: 180000,
-      category: 'SC',
-      educationLevel: 'diploma',
-      course: 'Diploma in Engineering',
-      stream: 'engineering',
-      gender: 'male',
-      rural: true,
-      hosteller: true,
-      state: 'Karnataka',
-    },
-  },
-  {
-    id: 'ug-general-pwd',
-    label: bio('UG General PwD • ₹2.5L', 'ಪದವಿ ಜನರಲ್ ಅಂಗವಿಕಲ • ₹2.5L'),
-    profile: {
-      annualIncome: 250000,
-      category: 'General',
-      educationLevel: 'ug',
-      course: 'B.Com',
-      stream: 'commerce',
-      gender: 'male',
-      pwd: true,
-      state: 'Karnataka',
-    },
-  },
-];

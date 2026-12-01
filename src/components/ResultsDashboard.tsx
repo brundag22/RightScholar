@@ -11,11 +11,10 @@ interface Props {
   results: MatchResult[];
   selectedIds: string[];
   onToggle: (id: string) => void;
-  onOpen: (result: MatchResult) => void;
   canMatch: boolean;
 }
 
-export function ResultsDashboard({ lang, results, selectedIds, onToggle, onOpen, canMatch }: Props) {
+export function ResultsDashboard({ lang, results, selectedIds, onToggle, canMatch }: Props) {
   const s = STRINGS[lang];
   const [tab, setTab] = useState<'eligible' | 'near'>('eligible');
   const [sort, setSort] = useState<'benefit' | 'deadline'>('benefit');
@@ -125,7 +124,6 @@ export function ResultsDashboard({ lang, results, selectedIds, onToggle, onOpen,
               lang={lang}
               selected={selectedIds.includes(result.scheme.id)}
               onToggle={() => onToggle(result.scheme.id)}
-              onOpen={() => onOpen(result)}
             />
           ))}
         </div>

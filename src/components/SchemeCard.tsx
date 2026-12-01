@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { BadgeCheck, CalendarClock, Check, ChevronDown, ClipboardCheck, Landmark, AlertCircle } from 'lucide-react';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { STRINGS } from '../i18n/translations';
 import { deadlineStatus, daysUntil } from '../engine/matcher';
 import type { Lang, MatchResult } from '../types';
@@ -10,7 +11,6 @@ interface Props {
   lang: Lang;
   selected: boolean;
   onToggle: () => void;
-  onOpen: () => void;
 }
 
 const statusStyle: Record<string, string> = {
@@ -19,8 +19,9 @@ const statusStyle: Record<string, string> = {
   CLOSED: 'border-slate-300 bg-slate-100 text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400',
 };
 
-export function SchemeCard({ result, lang, selected, onToggle, onOpen }: Props) {
+export function SchemeCard({ result, lang, selected, onToggle }: Props) {
   const s = STRINGS[lang];
+  const navigate = useNavigate();
   const [expanded, setExpanded] = useState(false);
   const { scheme, eligible, matchReasons, missingCriteria } = result;
   const status = deadlineStatus(scheme.deadline);
@@ -56,9 +57,13 @@ export function SchemeCard({ result, lang, selected, onToggle, onOpen }: Props) 
         )}
       </div>
 
-      <h3 className={`font-sans text-base font-bold leading-snug text-main ${lang === 'kn' ? 'font-kannada' : ''}`}>
+      <button
+        type="button"
+        onClick={() => navigate(`/schemes/${scheme.id}`)}
+        className={`text-left font-sans text-base font-bold leading-snug text-main hover:underline ${lang === 'kn' ? 'font-kannada' : ''}`}
+      >
         {scheme.title[lang]}
-      </h3>
+      </button>
       <p className={`mt-2 text-xs leading-relaxed text-muted ${lang === 'kn' ? 'font-kannada' : ''}`}>
         {scheme.summary[lang]}
       </p>
@@ -129,8 +134,8 @@ export function SchemeCard({ result, lang, selected, onToggle, onOpen }: Props) 
           {selected ? <ClipboardCheck size={14} /> : <ClipboardCheck size={14} />}
           {selected ? s.added : s.addToChecklist}
         </button>
-        <button type="button" onClick={onOpen} className="btn-primary flex-1 !px-3 !py-2.5 !text-xs">
-          {s.viewSteps}
+        <button type="button" onClick={() => navigate(`/schemes/${scheme.id}`)} className="btn-primary flex-1 !px-3 !py-2.5 !text-xs">
+          {s.viewFullDetails}
         </button>
       </div>
     </motion.article>
