@@ -17,15 +17,32 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # onnxruntime-node's postinstall fetches CUDA binaries from a URL that
+      # currently 404s. The browser app uses onnxruntime-web, so skip it.
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
-      - run: npm ci
-      - run: npm run build -- --mode pages
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify rules engine
+        run: npm test
+
+      - name: Build for GitHub Pages
+        run: npm run build -- --mode pages
+
+      - name: Verify built entry paths
+        run: grep -q '/RightScholar/assets/' dist/index.html
+
       - uses: actions/configure-pages@v5
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
