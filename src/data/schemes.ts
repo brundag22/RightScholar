@@ -1,0 +1,984 @@
+import type {
+  Bio,
+  Category,
+  Criterion,
+  DocOffice,
+  DocRequirement,
+  EducationLevel,
+  Gender,
+  Scheme,
+  Stream,
+} from '../types';
+
+const bio = (en: string, kn: string): Bio => ({ en, kn });
+
+export const LEVEL_RANK: Record<EducationLevel, number> = {
+  school: 0,
+  diploma: 1,
+  ug: 2,
+  pg: 3,
+  phd: 4,
+};
+
+const LEVEL_LABEL: Record<EducationLevel, Bio> = {
+  school: bio('School', 'ಶಾಲೆ'),
+  diploma: bio('Diploma', 'ಡಿಪ್ಲೊಮಾ'),
+  ug: bio('Undergraduate', 'ಪದವಿ'),
+  pg: bio('Postgraduate', 'ಸ್ನಾತಕೋತ್ತರ'),
+  phd: bio('PhD / Research', 'ಪಿಎಚ್‍ಡಿ / ಸಂಶೋಧನೆ'),
+};
+
+const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+
+/* ------------------------------------------------------------------ *
+ * Criterion constructors — pure functions, no network, no AI.
+ * ------------------------------------------------------------------ */
+
+export const incomeMax = (max: number): Criterion => ({
+  id: `income-${max}`,
+  label: bio(
+    `Annual family income ${inr(max)} or less`,
+    `ವಾರ್ಷಿಕ ಕುಟುಂಬ ಆದಾಯ ${inr(max)} ಅಥವಾ ಕಡಿಮೆ`,
+  ),
+  evaluate: (p) =>
+    p.annualIncome === undefined ? 'unknown' : p.annualIncome <= max ? 'met' : 'unmet',
+});
+
+export const inCategories = (categories: Category[]): Criterion => ({
+  id: `category-${categories.join('-')}`,
+  label: bio(
+    `Category: ${categories.join(' / ')}`,
+    `ವರ್ಗ: ${categories.join(' / ')}`,
+  ),
+  evaluate: (p) =>
+    p.category === undefined ? 'unknown' : categories.includes(p.category) ? 'met' : 'unmet',
+});
+
+export const eduMin = (min: EducationLevel): Criterion => ({
+  id: `education-${min}`,
+  label: bio(
+    `Studying ${LEVEL_LABEL[min].en} or above`,
+    `${LEVEL_LABEL[min].kn} ಅಥವಾ ಹೆಚ್ಚಿನ ಶಿಕ್ಷಣ`,
+  ),
+  evaluate: (p) =>
+    p.educationLevel === undefined
+      ? 'unknown'
+      : LEVEL_RANK[p.educationLevel] >= LEVEL_RANK[min]
+        ? 'met'
+        : 'unmet',
+});
+
+export const eduIs = (level: EducationLevel): Criterion => ({
+  id: `education-is-${level}`,
+  label: bio(`Studying at ${LEVEL_LABEL[level].en} level`, `${LEVEL_LABEL[level].kn} ಹಂತದಲ್ಲಿ ಶಿಕ್ಷಣ`),
+  evaluate: (p) =>
+    p.educationLevel === undefined ? 'unknown' : p.educationLevel === level ? 'met' : 'unmet',
+});
+
+export const genderIs = (gender: Gender): Criterion => ({
+  id: `gender-${gender}`,
+  label: bio(
+    gender === 'female' ? 'Applicant is a woman / girl' : 'Applicant is a man / boy',
+    gender === 'female' ? 'ಅರ್ಜಿದಾರರು ಮಹಿಳೆ / ಹುಡುಗಿ' : 'ಅರ್ಜಿದಾರರು ಪುರುಷ / ಹುಡುಗ',
+  ),
+  evaluate: (p) => (p.gender === undefined ? 'unknown' : p.gender === gender ? 'met' : 'unmet'),
+});
+
+export const streamIn = (streams: Stream[], label?: Bio): Criterion => ({
+  id: `stream-${streams.join('-')}`,
+  label: label ?? bio(`Stream: ${streams.join(' / ')}`, `ವಿಷಯ: ${streams.join(' / ')}`),
+  evaluate: (p) =>
+    p.stream === undefined ? 'unknown' : streams.includes(p.stream) ? 'met' : 'unmet',
+});
+
+type FlagKey = 'rural' | 'farmerChild' | 'labourFamily' | 'hosteller' | 'minority' | 'pwd';
+
+export const flag = (key: FlagKey, label: Bio): Criterion => ({
+  id: `flag-${key}`,
+  label,
+  evaluate: (p) => (p[key] === undefined ? 'unknown' : p[key] ? 'met' : 'unmet'),
+});
+
+export const anyOf = (id: string, label: Bio, ...options: Criterion[]): Criterion => ({
+  id,
+  label,
+  hint: bio(
+    `Satisfy any one of: ${options.map((o) => o.label.en).join(', ')}.`,
+    `ಇವುಗಳಲ್ಲಿ ಯಾವುದಾದರೂ ಒಂದನ್ನು ಪೂರೈಸಬೇಕು: ${options.map((o) => o.label.kn).join(', ')}.`,
+  ),
+  evaluate: (p) => {
+    const states = options.map((o) => o.evaluate(p));
+    if (states.includes('met')) return 'met';
+    if (states.every((s) => s === 'unmet')) return 'unmet';
+    return 'unknown';
+  },
+});
+
+/* ------------------------------------------------------------------ *
+ * Document catalogue
+ * ------------------------------------------------------------------ */
+
+export const DOCUMENTS: Record<string, DocRequirement> = {
+  'income-cert': {
+    id: 'income-cert',
+    name: bio('Income certificate', 'ಆದಾಯ ಪ್ರಮಾಣಪತ್ರ'),
+    office: 'Nadakacheri / Seva Sindhu',
+    note: bio('Current financial year, issued by the Tahsildar.', 'ಪ್ರಸ್ತುತ ಆರ್ಥಿಕ ವರ್ಷ, ತಹಶೀಲ್ದಾರರಿಂದ ನೀಡಲ್ಪಟ್ಟದ್ದು.'),
+  },
+  'caste-cert': {
+    id: 'caste-cert',
+    name: bio('Caste / Category certificate', 'ಜಾತಿ / ವರ್ಗ ಪ್ರಮಾಣಪತ್ರ'),
+    office: 'Nadakacheri / Seva Sindhu',
+    note: bio('Must mention the exact category (SC / ST / 2A ...).', 'SC / ST / 2A ಮುಂತಾದ ನಿಖರ ವರ್ಗವನ್ನು ಹೊಂದಿರಬೇಕು.'),
+  },
+  'residence-cert': {
+    id: 'residence-cert',
+    name: bio('Residence certificate', 'ನಿವಾಸ ಪ್ರಮಾಣಪತ್ರ'),
+    office: 'Nadakacheri / Seva Sindhu',
+  },
+  'minority-cert': {
+    id: 'minority-cert',
+    name: bio('Minority community certificate', 'ಅಲ್ಪಸಂಖ್ಯಾತ ಸಮುದಾಯ ಪ್ರಮಾಣಪತ್ರ'),
+    office: 'Nadakacheri / Seva Sindhu',
+  },
+  'farmer-cert': {
+    id: 'farmer-cert',
+    name: bio('Farmer parent certificate (Raitha)', 'ರೈತ ಪೋಷಕರ ಪ್ರಮಾಣಪತ್ರ'),
+    office: 'Nadakacheri / Seva Sindhu',
+  },
+  'labour-card': {
+    id: 'labour-card',
+    name: bio('Labour welfare card / registration', 'ಕಾರ್ಮಿಕ ಕಲ್ಯಾಣ ಕಾರ್ಡ್ / ನೋಂದಣಿ'),
+    office: 'Nadakacheri / Seva Sindhu',
+  },
+  'disability-cert': {
+    id: 'disability-cert',
+    name: bio('Disability certificate (40% or more)', 'ಅಂಗವೈಕಲ್ಯ ಪ್ರಮಾಣಪತ್ರ (40% ಅಥವಾ ಹೆಚ್ಚು)'),
+    office: 'Nadakacheri / Seva Sindhu',
+  },
+  bonafide: {
+    id: 'bonafide',
+    name: bio('Bonafide / course study certificate', 'ಬೋನಫೈಡ್ / ಶಿಕ್ಷಣ ಪ್ರಮಾಣಪತ್ರ'),
+    office: 'College Office',
+  },
+  marksheet: {
+    id: 'marksheet',
+    name: bio('Previous year marksheet', 'ಹಿಂದಿನ ವರ್ಷದ ಅಂಕಪಟ್ಟಿ'),
+    office: 'College Office',
+  },
+  'admission-receipt': {
+    id: 'admission-receipt',
+    name: bio('Admission / fee receipt', 'ಪ್ರವೇಶ / ಶುಲ್ಕ ರಶೀದಿ'),
+    office: 'College Office',
+  },
+  'hostel-proof': {
+    id: 'hostel-proof',
+    name: bio('Hostel residence proof', 'ವಸತಿ ನಿಲಯ ನಿವಾಸ ಪುರಾವೆ'),
+    office: 'College Office',
+    note: bio('Signed by the hostel warden.', 'ವಸತಿ ನಿಲಯ ಮೇಲ್ವಿಚಾರಕರು ಸಹಿ ಮಾಡಿದದ್ದು.'),
+  },
+  'bank-passbook': {
+    id: 'bank-passbook',
+    name: bio('Bank passbook (first page)', 'ಬ್ಯಾಂಕ್ ಪಾಸ್‍ಬುಕ್ (ಮೊದಲ ಪುಟ)'),
+    office: 'Bank / NPCI',
+  },
+  'aadhaar-seeded': {
+    id: 'aadhaar-seeded',
+    name: bio('Aadhaar-seeded bank account proof', 'ಆಧಾರ್-ಜೋಡಿತ ಬ್ಯಾಂಕ್ ಖಾತೆ ಪುರಾವೆ'),
+    office: 'Bank / NPCI',
+    note: bio('Verify seeding at your bank before applying.', 'ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮೊದಲು ಬ್ಯಾಂಕ್‍ನಲ್ಲಿ ಜೋಡಣೆ ಪರಿಶೀಲಿಸಿ.'),
+  },
+  aadhaar: {
+    id: 'aadhaar',
+    name: bio('Aadhaar card', 'ಆಧಾರ್ ಕಾರ್ಡ್'),
+    office: 'Personal Docs',
+  },
+  photo: {
+    id: 'photo',
+    name: bio('Passport-size photograph', 'ಪಾಸ್‍ಪೋರ್ಟ್ ಗಾತ್ರದ ಛಾಯಾಚಿತ್ರ'),
+    office: 'Personal Docs',
+  },
+  'rd-number': {
+    id: 'rd-number',
+    name: bio('RD number (if available)', 'ಆರ್‍ಡಿ ಸಂಖ್ಯೆ (ಇದ್ದರೆ)'),
+    office: 'Personal Docs',
+  },
+};
+
+export const OFFICE_ORDER: DocOffice[] = [
+  'Nadakacheri / Seva Sindhu',
+  'College Office',
+  'Bank / NPCI',
+  'Personal Docs',
+];
+
+/* ------------------------------------------------------------------ *
+ * Dataset
+ * ------------------------------------------------------------------ */
+
+interface SchemeSeed {
+  id: string;
+  en: string;
+  kn: string;
+  provider: Scheme['provider'];
+  benefit: number;
+  benefitEn: string;
+  benefitKn: string;
+  deadline: string;
+  url: string;
+  aboutEn: string;
+  aboutKn: string;
+  docs: string[];
+  criteria: Criterion[];
+  stepsEn: string[];
+  stepsKn: string[];
+  tagsEn: string;
+  tagsKn: string;
+}
+
+const makeScheme = (s: SchemeSeed): Scheme => ({
+  id: s.id,
+  title: bio(s.en, s.kn),
+  provider: s.provider,
+  benefit: s.benefit,
+  benefitLabel: bio(s.benefitEn, s.benefitKn),
+  deadline: s.deadline,
+  officialUrl: s.url,
+  summary: bio(s.aboutEn, s.aboutKn),
+  documents: s.docs,
+  criteria: s.criteria,
+  steps: s.stepsEn.map((step, i) => bio(step, s.stepsKn[i] ?? step)),
+  tags: [bio(s.tagsEn, s.tagsKn)],
+  verifiedOn: '2026-11-20',
+});
+
+const SSP_URL = 'https://ssp.postmatric.karnataka.gov.in/';
+const NSP_URL = 'https://scholarships.gov.in/';
+const AICTE_URL = 'https://www.aicte-india.org/schemes/students';
+
+const sspStepsEn = [
+  'Register on the SSP portal with your student ID and Aadhaar-linked mobile number.',
+  'Fill the post-matric application and upload income and category certificates.',
+  'Submit the application to your college nodal officer for verification.',
+  'Track approval and scholarship status on the SSP dashboard.',
+];
+const sspStepsKn = [
+  'SSP ಪೋರ್ಟಲ್‍ನಲ್ಲಿ ವಿದ್ಯಾರ್ಥಿ ಐಡಿ ಮತ್ತು ಆಧಾರ್-ಜೋಡಿತ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಯಿಂದ ನೋಂದಣಿ ಮಾಡಿ.',
+  'ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ ಅರ್ಜಿಯನ್ನು ಭರ್ತಿ ಮಾಡಿ ಆದಾಯ ಮತ್ತು ವರ್ಗ ಪ್ರಮಾಣಪತ್ರಗಳನ್ನು ಅಪ್‍ಲೋಡ್ ಮಾಡಿ.',
+  'ಪರಿಶೀಲನೆಗಾಗಿ ಅರ್ಜಿಯನ್ನು ಕಾಲೇಜು ನೋಡಲ್ ಅಧಿಕಾರಿಗೆ ಸಲ್ಲಿಸಿ.',
+  'SSP ಡ್ಯಾಶ್‍ಬೋರ್ಡ್‍ನಲ್ಲಿ ಅನುಮೋದನೆ ಸ್ಥಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ.',
+];
+
+const commonDocs = ['caste-cert', 'income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'];
+
+export const SCHEMES: Scheme[] = [
+  makeScheme({
+    id: 'ssp-sc-st',
+    en: 'SSP Post-Matric — SC / ST',
+    kn: 'ಎಸ್‍ಎಸ್‍ಪಿ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ — ಎಸ್‍ಸಿ / ಎಸ್‍ಟಿ',
+    provider: 'State',
+    benefit: 50000,
+    benefitEn: 'Up to ₹50,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹50,000 ವರೆಗೆ',
+    deadline: '2027-03-31',
+    url: SSP_URL,
+    aboutEn: 'Karnataka State Scholarship for SC/ST students in post-matriculate courses.',
+    aboutKn: 'ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ ಶಿಕ್ಷಣದಲ್ಲಿರುವ ಎಸ್‍ಸಿ/ಎಸ್‍ಟಿ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಕರ್ನಾಟಕ ರಾಜ್ಯ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.',
+    docs: [...commonDocs, 'residence-cert'],
+    criteria: [inCategories(['SC', 'ST']), incomeMax(250000), eduMin('diploma')],
+    stepsEn: sspStepsEn,
+    stepsKn: sspStepsKn,
+    tagsEn: 'Tuition + maintenance',
+    tagsKn: 'ಶುಲ್ಕ + ನಿರ್ವಹಣೆ',
+  }),
+  makeScheme({
+    id: 'ssp-obc-1',
+    en: 'SSP Post-Matric — OBC Cat-1',
+    kn: 'ಎಸ್‍ಎಸ್‍ಪಿ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ — ಒಬಿಸಿ ವರ್ಗ-1',
+    provider: 'State',
+    benefit: 40000,
+    benefitEn: 'Up to ₹40,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹40,000 ವರೆಗೆ',
+    deadline: '2027-03-31',
+    url: SSP_URL,
+    aboutEn: 'Post-matric scholarship for OBC Category-1 students of Karnataka.',
+    aboutKn: 'ಕರ್ನಾಟಕದ ಒಬಿಸಿ ವರ್ಗ-1 ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.',
+    docs: commonDocs,
+    criteria: [inCategories(['OBC-1']), incomeMax(150000), eduMin('diploma')],
+    stepsEn: sspStepsEn,
+    stepsKn: sspStepsKn,
+    tagsEn: 'Fee reimbursement',
+    tagsKn: 'ಶುಲ್ಕ ಮರುಪಾವತಿ',
+  }),
+  makeScheme({
+    id: 'ssp-obc-2a',
+    en: 'SSP Post-Matric — OBC 2A',
+    kn: 'ಎಸ್‍ಎಸ್‍ಪಿ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ — ಒಬಿಸಿ 2ಎ',
+    provider: 'State',
+    benefit: 38000,
+    benefitEn: 'Up to ₹38,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹38,000 ವರೆಗೆ',
+    deadline: '2027-03-31',
+    url: SSP_URL,
+    aboutEn: 'Post-matric scholarship for OBC 2A students of Karnataka.',
+    aboutKn: 'ಕರ್ನಾಟಕದ ಒಬಿಸಿ 2ಎ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.',
+    docs: commonDocs,
+    criteria: [inCategories(['OBC-2A']), incomeMax(150000), eduMin('diploma')],
+    stepsEn: sspStepsEn,
+    stepsKn: sspStepsKn,
+    tagsEn: 'Fee reimbursement',
+    tagsKn: 'ಶುಲ್ಕ ಮರುಪಾವತಿ',
+  }),
+  makeScheme({
+    id: 'ssp-obc-2b',
+    en: 'SSP Post-Matric — OBC 2B',
+    kn: 'ಎಸ್‍ಎಸ್‍ಪಿ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ — ಒಬಿಸಿ 2ಬಿ',
+    provider: 'State',
+    benefit: 36000,
+    benefitEn: 'Up to ₹36,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹36,000 ವರೆಗೆ',
+    deadline: '2027-03-31',
+    url: SSP_URL,
+    aboutEn: 'Post-matric scholarship for OBC 2B students of Karnataka.',
+    aboutKn: 'ಕರ್ನಾಟಕದ ಒಬಿಸಿ 2ಬಿ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.',
+    docs: commonDocs,
+    criteria: [inCategories(['OBC-2B']), incomeMax(150000), eduMin('diploma')],
+    stepsEn: sspStepsEn,
+    stepsKn: sspStepsKn,
+    tagsEn: 'Fee reimbursement',
+    tagsKn: 'ಶುಲ್ಕ ಮರುಪಾವತಿ',
+  }),
+  makeScheme({
+    id: 'ssp-obc-3a',
+    en: 'SSP Post-Matric — OBC 3A',
+    kn: 'ಎಸ್‍ಎಸ್‍ಪಿ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ — ಒಬಿಸಿ 3ಎ',
+    provider: 'State',
+    benefit: 34000,
+    benefitEn: 'Up to ₹34,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹34,000 ವರೆಗೆ',
+    deadline: '2027-03-31',
+    url: SSP_URL,
+    aboutEn: 'Post-matric scholarship for OBC 3A students of Karnataka.',
+    aboutKn: 'ಕರ್ನಾಟಕದ ಒಬಿಸಿ 3ಎ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.',
+    docs: commonDocs,
+    criteria: [inCategories(['OBC-3A']), incomeMax(150000), eduMin('diploma')],
+    stepsEn: sspStepsEn,
+    stepsKn: sspStepsKn,
+    tagsEn: 'Fee reimbursement',
+    tagsKn: 'ಶುಲ್ಕ ಮರುಪಾವತಿ',
+  }),
+  makeScheme({
+    id: 'ssp-obc-3b',
+    en: 'SSP Post-Matric — OBC 3B',
+    kn: 'ಎಸ್‍ಎಸ್‍ಪಿ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ — ಒಬಿಸಿ 3ಬಿ',
+    provider: 'State',
+    benefit: 32000,
+    benefitEn: 'Up to ₹32,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹32,000 ವರೆಗೆ',
+    deadline: '2027-03-31',
+    url: SSP_URL,
+    aboutEn: 'Post-matric scholarship for OBC 3B students of Karnataka.',
+    aboutKn: 'ಕರ್ನಾಟಕದ ಒಬಿಸಿ 3ಬಿ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.',
+    docs: commonDocs,
+    criteria: [inCategories(['OBC-3B']), incomeMax(150000), eduMin('diploma')],
+    stepsEn: sspStepsEn,
+    stepsKn: sspStepsKn,
+    tagsEn: 'Fee reimbursement',
+    tagsKn: 'ಶುಲ್ಕ ಮರುಪಾವತಿ',
+  }),
+  makeScheme({
+    id: 'vidyasiri',
+    en: 'Vidyasiri Hostel Scholarship',
+    kn: 'ವಿದ್ಯಾಸಿರಿ ವಸತಿ ವಿದ್ಯಾರ್ಥಿ ವೇತನ',
+    provider: 'State',
+    benefit: 75000,
+    benefitEn: 'Up to ₹75,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹75,000 ವರೆಗೆ',
+    deadline: '2027-02-28',
+    url: 'https://vidyasiri.karnataka.gov.in/',
+    aboutEn: 'Residential school and hostel scholarship for backward-class students.',
+    aboutKn: 'ಹಿಂದುಳಿದ ವರ್ಗದ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ವಸತಿ ಶಾಲೆ / ಹಾಸ್ಟೆಲ್ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.',
+    docs: [...commonDocs, 'hostel-proof', 'residence-cert'],
+    criteria: [
+      inCategories(['SC', 'ST', 'OBC-1', 'OBC-2A', 'OBC-2B', 'OBC-3A', 'OBC-3B']),
+      incomeMax(250000),
+      eduMin('diploma'),
+      flag('hosteller', bio('Hosteller status', 'ವಸತಿ ನಿಲಯದ ಸ್ಥಿತಿ')),
+    ],
+    stepsEn: [
+      'Obtain a hostel bonafide from your institution’s warden.',
+      'Apply on the Vidyasiri portal with category and income documents.',
+      'Complete e-KYC through Seva Sindhu if prompted.',
+      'Track sanction and hostel fee payment on the portal.',
+    ],
+    stepsKn: [
+      'ನಿಮ್ಮ ಸಂಸ್ಥೆಯ ಮೇಲ್ವಿಚಾರಕರಿಂದ ಹಾಸ್ಟೆಲ್ ಬೋನಫೈಡ್ ಪಡೆಯಿರಿ.',
+      'ವಿದ್ಯಾಸಿರಿ ಪೋರ್ಟಲ್‍ನಲ್ಲಿ ವರ್ಗ ಮತ್ತು ಆದಾಯ ದಾಖಲೆಗಳೊಂದಿಗೆ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ.',
+      'ಕೇಳಲಾಗಿದ್ದರೆ ಸೇವಾ ಸಿಂಧು ಮೂಲಕ ಇ-ಕೆವೈಸಿ ಪೂರ್ಣಗೊಳಿಸಿ.',
+      'ಪೋರ್ಟಲ್‍ನಲ್ಲಿ ಅನುಮೋದನೆ ಮತ್ತು ಹಾಸ್ಟೆಲ್ ಶುಲ್ಕ ಪಾವತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ.',
+    ],
+    tagsEn: 'Hostel + books',
+    tagsKn: 'ಹಾಸ್ಟೆಲ್ + ಪುಸ್ತಕ',
+  }),
+  makeScheme({
+    id: 'labour-welfare',
+    en: 'Karnataka Labour Welfare Board Scholarship',
+    kn: 'ಕರ್ನಾಟಕ ಕಾರ್ಮಿಕ ಕಲ್ಯಾಣ ಮಂಡಳಿ ವಿದ್ಯಾರ್ಥಿ ವೇತನ',
+    provider: 'State',
+    benefit: 25000,
+    benefitEn: 'Up to ₹25,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹25,000 ವರೆಗೆ',
+    deadline: '2027-01-15',
+    url: 'https://klwb.karnataka.gov.in/',
+    aboutEn: 'Scholarship for children of registered labourers in Karnataka.',
+    aboutKn: 'ಕರ್ನಾಟಕದ ನೋಂದಣಿಯಾದ ಕಾರ್ಮಿಕರ ಮಕ್ಕಳಿಗೆ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.',
+    docs: ['labour-card', 'income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    criteria: [
+      flag('labourFamily', bio('Parent registered as a labourer', 'ಪೋಷಕರು ಕಾರ್ಮಿಕರಾಗಿ ನೋಂದಣಿಯಾಗಿರಬೇಕು')),
+      incomeMax(250000),
+      eduMin('school'),
+    ],
+    stepsEn: [
+      'Confirm your parent’s labour registration number is active.',
+      'Apply on the KLWB portal with the labour card and study proof.',
+      'Upload bank details for direct benefit transfer.',
+      'Check the sanction list published on the board website.',
+    ],
+    stepsKn: [
+      'ನಿಮ್ಮ ಪೋಷಕರ ಕಾರ್ಮಿಕ ನೋಂದಣಿ ಸಂಖ್ಯೆ ಸಕ್ರಿಯವಾಗಿದೆಯೆ ಖಚಿತಪಡಿಸಿ.',
+      'KLWB ಪೋರ್ಟಲ್‍ನಲ್ಲಿ ಕಾರ್ಮಿಕ ಕಾರ್ಡ್ ಮತ್ತು ಶಿಕ್ಷಣ ಪುರಾವೆಯೊಂದಿಗೆ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ.',
+      'ನೇರ ಲಾಭ ವರ್ಗಾವಣೆಗಾಗಿ ಬ್ಯಾಂಕ್ ವಿವರಗಳನ್ನು ಅಪ್‍ಲೋಡ್ ಮಾಡಿ.',
+      'ಮಂಡಳಿಯ ವೆಬ್‍ಸೈಟ್‍ನಲ್ಲಿ ಪ್ರಕಟಿಸಲಾದ ಅನುಮೋದನೆ ಪಟ್ಟಿ ಪರಿಶೀಲಿಸಿ.',
+    ],
+    tagsEn: 'Parent must be registered',
+    tagsKn: 'ಪೋಷಕರ ನೋಂದಣಿ ಅತ್ಯಗತ್ಯ',
+  }),
+  makeScheme({
+    id: 'raitha-vidya-nidhi',
+    en: 'Raitha Vidya Nidhi',
+    kn: 'ರೈತ ವಿದ್ಯಾ ನಿಧಿ',
+    provider: 'State',
+    benefit: 50000,
+    benefitEn: 'Up to ₹50,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹50,000 ವರೆಗೆ',
+    deadline: '2027-02-10',
+    url: 'https://raithavidyanidhi.karnataka.gov.in/',
+    aboutEn: 'Educational assistance for children of farmer families in Karnataka.',
+    aboutKn: 'ಕರ್ನಾಟಕದ ರೈತ ಕುಟುಂಬಗಳ ಮಕ್ಕಳಿಗೆ ಶೈಕ್ಷಣಿಕ ನೆರವು.',
+    docs: ['farmer-cert', 'income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    criteria: [
+      flag('farmerChild', bio('Child of a farmer family', 'ರೈತ ಕುಟುಂಬದ ಮಗು')),
+      flag('rural', bio('Rural family', 'ಗ್ರಾಮೀಣ ಕುಟುಂಬ')),
+      incomeMax(200000),
+      eduMin('ug'),
+    ],
+    stepsEn: [
+      'Get a Raitha certificate from your Tahsildar’s office.',
+      'Register on the Raitha Vidya Nidhi portal.',
+      'Upload the farmer certificate, income proof and admission receipt.',
+      'Submit and note the application reference number for tracking.',
+    ],
+    stepsKn: [
+      'ತಹಶೀಲ್ದಾರ್ ಕಚೇರಿಯಿಂದ ರೈತ ಪ್ರಮಾಣಪತ್ರ ಪಡೆಯಿರಿ.',
+      'ರೈತ ವಿದ್ಯಾ ನಿಧಿ ಪೋರ್ಟಲ್‍ನಲ್ಲಿ ನೋಂದಣಿ ಮಾಡಿ.',
+      'ರೈತ ಪ್ರಮಾಣಪತ್ರ, ಆದಾಯ ಪುರಾವೆ ಮತ್ತು ಪ್ರವೇಶ ರಶೀದಿ ಅಪ್‍ಲೋಡ್ ಮಾಡಿ.',
+      'ಅರ್ಜಿ ಸಲ್ಲಿಸಿ ಟ್ರ್ಯಾಕಿಂಗ್‍ಗಾಗಿ ಉಲ್ಲೇಖ ಸಂಖ್ಯೆಯನ್ನು ಗಮನಿಸಿ.',
+    ],
+    tagsEn: 'Farmer families',
+    tagsKn: 'ರೈತ ಮಕ್ಕಳು',
+  }),
+  makeScheme({
+    id: 'arivu-loan',
+    en: 'Arivu Educational Loan Scheme',
+    kn: 'ಅರಿವು ಶೈಕ್ಷಣಿಕ ಸಾಲ ಯೋಜನೆ',
+    provider: 'State',
+    benefit: 400000,
+    benefitEn: 'Loan up to ₹4,00,000',
+    benefitKn: '₹4,00,000 ವರೆಗೆ ಸಾಲ',
+    deadline: '2027-03-15',
+    url: 'https://arivu.karnataka.gov.in/',
+    aboutEn: 'Interest-free education loan for Karnataka students in professional courses.',
+    aboutKn: 'ಕರ್ನಾಟಕದ ವೃತ್ತಿಪರ ಕೋರ್ಸ್ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಬಡ್ಡಿ-ರಹಿತ ಶೈಕ್ಷಣಿಕ ಸಾಲ.',
+    docs: ['income-cert', 'bonafide', 'admission-receipt', 'bank-passbook', 'aadhaar'],
+    criteria: [incomeMax(600000), eduMin('diploma')],
+    stepsEn: [
+      'Check that your course is on the approved professional-course list.',
+      'Apply on the Arivu portal with admission and fee details.',
+      'Complete bank verification and execute the loan agreement.',
+      'Submit progress reports each academic year to keep the loan active.',
+    ],
+    stepsKn: [
+      'ನಿಮ್ಮ ಕೋರ್ಸ್ ಅನುಮೋದಿತ ವೃತ್ತಿಪರ ಕೋರ್ಸ್ ಪಟ್ಟಿಯಲ್ಲಿದೆಯೆ ಪರಿಶೀಲಿಸಿ.',
+      'ಅರಿವು ಪೋರ್ಟಲ್‍ನಲ್ಲಿ ಪ್ರವೇಶ ಮತ್ತು ಶುಲ್ಕ ವಿವರಗಳೊಂದಿಗೆ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ.',
+      'ಬ್ಯಾಂಕ್ ಪರಿಶೀಲನೆ ಪೂರ್ಣಗೊಳಿಸಿ ಸಾಲ ಒಪ್ಪಂದಕ್ಕೆ ಸಹಿ ಮಾಡಿ.',
+      'ಸಾಲ ಸಕ್ರಿಯವಾಗಿಡಲು ಪ್ರತಿ ಶೈಕ್ಷಣಿಕ ವರ್ಷ ಪ್ರಗತಿ ವರದಿ ಸಲ್ಲಿಸಿ.',
+    ],
+    tagsEn: 'Interest-free loan',
+    tagsKn: 'ಬಡ್ಡಿ-ರಹಿತ ಸಾಲ',
+  }),
+  makeScheme({
+    id: 'minority-postmatric',
+    en: 'Karnataka Minority Post-Matric Scholarship',
+    kn: 'ಕರ್ನಾಟಕ ಅಲ್ಪಸಂಖ್ಯಾತ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ ವಿದ್ಯಾರ್ಥಿ ವೇತನ',
+    provider: 'State',
+    benefit: 45000,
+    benefitEn: 'Up to ₹45,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹45,000 ವರೆಗೆ',
+    deadline: '2027-03-20',
+    url: 'https://mosc.karnataka.gov.in/',
+    aboutEn: 'Post-matric scholarship for minority community students of Karnataka.',
+    aboutKn: 'ಕರ್ನಾಟಕದ ಅಲ್ಪಸಂಖ್ಯಾತ ಸಮುದಾಯದ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.',
+    docs: [...commonDocs, 'minority-cert'],
+    criteria: [
+      flag('minority', bio('Minority community', 'ಅಲ್ಪಸಂಖ್ಯಾತ ಸಮುದಾಯ')),
+      incomeMax(250000),
+      eduMin('diploma'),
+    ],
+    stepsEn: [
+      'Obtain a minority community certificate from Nadakacheri.',
+      'Register on the minority scholarship portal.',
+      'Upload income, community and study certificates.',
+      'Submit and verify bank seeding for DBT payment.',
+    ],
+    stepsKn: [
+      'ನಡಕಚೇರಿಯಿಂದ ಅಲ್ಪಸಂಖ್ಯಾತ ಪ್ರಮಾಣಪತ್ರ ಪಡೆಯಿರಿ.',
+      'ಅಲ್ಪಸಂಖ್ಯಾತ ವಿದ್ಯಾರ್ಥಿ ವೇತನ ಪೋರ್ಟಲ್‍ನಲ್ಲಿ ನೋಂದಣಿ ಮಾಡಿ.',
+      'ಆದಾಯ, ಸಮುದಾಯ ಮತ್ತು ಶಿಕ್ಷಣ ಪ್ರಮಾಣಪತ್ರಗಳನ್ನು ಅಪ್‍ಲೋಡ್ ಮಾಡಿ.',
+      'ಡಿಬಿಟಿ ಪಾವತಿಗಾಗಿ ಬ್ಯಾಂಕ್ ಜೋಡಣೆ ಪರಿಶೀಲಿಸಿ.',
+    ],
+    tagsEn: 'Minority communities',
+    tagsKn: 'ಅಲ್ಪಸಂಖ್ಯಾತರು',
+  }),
+  makeScheme({
+    id: 'scst-prize-money',
+    en: 'SC / ST Prize Money Scheme',
+    kn: 'ಎಸ್‍ಸಿ / ಎಸ್‍ಟಿ ಬಹುಮಾನ ಹಣ ಯೋಜನೆ',
+    provider: 'State',
+    benefit: 25000,
+    benefitEn: '₹25,000 one-time',
+    benefitKn: '₹25,000 ಏಕಕಾಲಿಕ',
+    deadline: '2026-12-08',
+    url: SSP_URL,
+    aboutEn: 'One-time prize money for SC/ST students admitted to professional programmes.',
+    aboutKn: 'ಎಸ್‍ಸಿ/ಎಸ್‍ಟಿ ವಿದ್ಯಾರ್ಥಿಗಳು ವೃತ್ತಿಪರ ಕೋರ್ಸ್‍ಗಳಿಗೆ ಸೇರಿದಾಗ ಏಕಕಾಲಿಕ ಬಹುಮಾನ.',
+    docs: ['caste-cert', 'bonafide', 'admission-receipt', 'bank-passbook', 'aadhaar'],
+    criteria: [inCategories(['SC', 'ST']), eduMin('ug')],
+    stepsEn: [
+      'Confirm your admission to an approved professional course.',
+      'Apply on the SSP portal within the deadline.',
+      'Attach caste certificate and admission receipt.',
+      'The one-time amount is credited directly to your Aadhaar-seeded account.',
+    ],
+    stepsKn: [
+      'ಅನುಮೋದಿತ ವೃತ್ತಿಪರ ಕೋರ್ಸ್‍ಗೆ ಪ್ರವೇಶ ಖಚಿತಪಡಿಸಿ.',
+      'ಗಡುವಿನೊಳಗೆ SSP ಪೋರ್ಟಲ్‍ನಲ್ಲಿ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ.',
+      'ಜಾತಿ ಪ್ರಮಾಣಪತ್ರ ಮತ್ತು ಪ್ರವೇಶ ರಶೀದಿ ಲಗತ್ತಿಸಿ.',
+      'ಏಕಕಾಲಿಕ ಮೊತ್ತವು ಆಧಾರ್-ಜೋಡಿತ ಖಾತೆಗೆ ನೇರವಾಗಿ ಜಮೆಯಾಗುತ್ತದೆ.',
+    ],
+    tagsEn: 'One-time award',
+    tagsKn: 'ಏಕಕಾಲಿಕ ಪುರಸ್ಕಾರ',
+  }),
+  makeScheme({
+    id: 'karnataka-pwd',
+    en: 'Karnataka PwD Scholarship',
+    kn: 'ಕರ್ನಾಟಕ ಅಂಗವಿಕಲ ವಿದ್ಯಾರ್ಥಿ ವೇತನ',
+    provider: 'State',
+    benefit: 30000,
+    benefitEn: 'Up to ₹30,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹30,000 ವರೆಗೆ',
+    deadline: '2027-02-25',
+    url: 'https://pwd.karnataka.gov.in/',
+    aboutEn: 'Scholarship for persons with disabilities pursuin­g studies in Karnataka.',
+    aboutKn: 'ಕರ್ನಾಟಕದಲ್ಲಿ ಶಿಕ್ಷಣ ಪಡೆಯುತ್ತಿರುವ ಅಂಗವಿಕಲ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.',
+    docs: ['disability-cert', 'income-cert', 'bonafide', 'bank-passbook', 'aadhaar'],
+    criteria: [
+      flag('pwd', bio('Person with disability (40% or more)', 'ಅಂಗವಿಕಲತೆ (40% ಅಥವಾ ಹೆಚ್ಚು)')),
+      incomeMax(500000),
+      eduMin('school'),
+    ],
+    stepsEn: [
+      'Hold a valid disability certificate issued by the competent authority.',
+      'Apply on the Karnataka PwD scholarship portal.',
+      'Upload disability, income and study certificates.',
+      'Use the disability ID for rejuvenation / annual renewal.',
+    ],
+    stepsKn: [
+      'ಸಮರ್ಥ ಅಧಿಕಾರಿಯಿಂದ ನೀಡಲಾದ ಸಿಂಧುವಾದ ಅಂಗವಿಕಲತೆ ಪ್ರಮಾಣಪತ್ರ ಹೊಂದಿರಿ.',
+      'ಕರ್ನಾಟಕ ಅಂಗವಿಕಲ ವಿದ್ಯಾರ್ಥಿ ವೇತನ ಪೋರ್ಟಲ್‍ನಲ್ಲಿ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ.',
+      'ಅಂಗವಿಕಲತೆ, ಆದಾಯ ಮತ್ತು ಶಿಕ್ಷಣ ಪ್ರಮಾಣಪತ್ರಗಳನ್ನು ಅಪ್‍ಲೋಡ್ ಮಾಡಿ.',
+      'ವಾರ್ಷಿಕ ನವೀಕರಣಕ್ಕಾಗಿ ಅಂಗವಿಕಲತೆ ಐಡಿ ಬಳಸಿ.',
+    ],
+    tagsEn: 'Inclusive education',
+    tagsKn: 'ಸಮಾವೇಶಿ ಶಿಕ್ಷಣ',
+  }),
+  makeScheme({
+    id: 'nsp-central-sector',
+    en: 'NSP Central Sector Scholarship',
+    kn: 'ಎನ್‍ಎಸ್‍ಪಿ ಕೇಂದ್ರ ಕ್ಷೇತ್ರ ವಿದ್ಯಾರ್ಥಿ ವೇತನ',
+    provider: 'Central',
+    benefit: 20000,
+    benefitEn: 'Up to ₹20,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹20,000 ವರೆಗೆ',
+    deadline: '2027-01-31',
+    url: NSP_URL,
+    aboutEn: 'Merit-cum-means scholarship for undergraduate students across India.',
+    aboutKn: 'ಭಾರತಾದ್ಯಂತ ಪದವಿ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಅರ್ಹತೆ-ಆದಾಯ ಆಧಾರಿತ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.',
+    docs: ['income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    criteria: [incomeMax(250000), eduMin('ug')],
+    stepsEn: [
+      'Register on the National Scholarship Portal (NSP).',
+      'Fill the Central Sector Scholarship application before the deadline.',
+      'Upload income certificate and previous marksheet.',
+      'Complete institute verification and Aadhaar e-KYC.',
+    ],
+    stepsKn: [
+      'ರಾಷ್ಟ್ರೀಯ ವಿದ್ಯಾರ್ಥಿ ವೇತನ ಪೋರ್ಟಲ್ (NSP) ನಲ್ಲಿ ನೋಂದಣಿ ಮಾಡಿ.',
+      'ಗಡುವಿನ ಮೊದಲು ಕೇಂದ್ರ ಕ್ಷೇತ್ರ ವಿದ್ಯಾರ್ಥಿ ವೇತನ ಅರ್ಜಿ ಭರ್ತಿ ಮಾಡಿ.',
+      'ಆದಾಯ ಪ್ರಮಾಣಪತ್ರ ಮತ್ತು ಹಿಂದಿನ ಅಂಕಪಟ್ಟಿ ಅಪ್‍ಲೋಡ್ ಮಾಡಿ.',
+      'ಸಂಸ್ಥೆಯ ಪರಿಶೀಲನೆ ಮತ್ತು ಆಧಾರ್ ಇ-ಕೆವೈಸಿ ಪೂರ್ಣಗೊಳಿಸಿ.',
+    ],
+    tagsEn: 'Merit + means',
+    tagsKn: 'ಅರ್ಹತೆ + ಆದಾಯ',
+  }),
+  makeScheme({
+    id: 'aicte-pragati',
+    en: 'AICTE Pragati Scholarship',
+    kn: 'ಎಐಸಿಟಿಇ ಪ್ರಗತಿ ವಿದ್ಯಾರ್ಥಿ ವೇತನ',
+    provider: 'AICTE',
+    benefit: 50000,
+    benefitEn: '₹50,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹50,000',
+    deadline: '2027-02-15',
+    url: AICTE_URL,
+    aboutEn: 'Scholarship for girl students in AICTE-approved technical programmes.',
+    aboutKn: 'AICTE ಅನುಮೋದಿತ ತಾಂತ್ರಿಕ ಕೋರ್ಸ್‍ಗಳಲ್ಲಿರುವ ವಿದ್ಯಾರ್ಥಿನಿಯರಿಗೆ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.',
+    docs: ['income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    criteria: [
+      genderIs('female'),
+      eduMin('diploma'),
+      incomeMax(800000),
+      streamIn(['engineering', 'science'], bio('Technical / science stream', 'ತಾಂತ್ರಿಕ / ವಿಜ್ಞಾನ ವಿಷಯ')),
+    ],
+    stepsEn: [
+      'Confirm your institution and course are AICTE-approved.',
+      'Register on the AICTE scholarship portal (SAMS).',
+      'Fill Pragati details and upload income proof.',
+      'Complete verification through the institute nodal officer.',
+    ],
+    stepsKn: [
+      'ನಿಮ್ಮ ಸಂಸ್ಥೆ ಮತ್ತು ಕೋರ್ಸ್ AICTE ಅನುಮೋದಿತವೇ ಎಂದು ಖಚಿತಪಡಿಸಿ.',
+      'AICTE ವಿದ್ಯಾರ್ಥಿ ವೇತನ ಪೋರ್ಟಲ್ (SAMS) ನಲ್ಲಿ ನೋಂದಣಿ ಮಾಡಿ.',
+      'ಪ್ರಗತಿ ವಿವರಗಳನ್ನು ಭರ್ತಿ ಮಾಡಿ ಆದಾಯ ಪುರಾವೆ ಅಪ್‍ಲೋಡ್ ಮಾಡಿ.',
+      'ಸಂಸ್ಥೆಯ ನೋಡಲ್ ಅಧಿಕಾರಿಯಿಂದ ಪರಿಶೀಲನೆ ಪೂರ್ಣಗೊಳಿಸಿ.',
+    ],
+    tagsEn: 'For women in tech',
+    tagsKn: 'ತಂತ್ರಜ್ಞಾನದ ವಿದ್ಯಾರ್ಥಿನಿಯರು',
+  }),
+  makeScheme({
+    id: 'aicte-saksham',
+    en: 'AICTE Saksham Scholarship',
+    kn: 'ಎಐಸಿಟಿಇ ಸಕ್ಷಮ ವಿದ್ಯಾರ್ಥಿ ವೇತನ',
+    provider: 'AICTE',
+    benefit: 50000,
+    benefitEn: '₹50,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹50,000',
+    deadline: '2027-02-15',
+    url: AICTE_URL,
+    aboutEn: 'Scholarship for differently-abled students in technical programmes.',
+    aboutKn: 'ತಾಂತ್ರಿಕ ಕೋರ್ಸ್‍ಗಳಲ್ಲಿರುವ ಅಂಗವಿಕಲ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.',
+    docs: ['disability-cert', 'income-cert', 'bonafide', 'bank-passbook', 'aadhaar'],
+    criteria: [
+      flag('pwd', bio('Person with disability (40% or more)', 'ಅಂಗವಿಕಲತೆ (40% ಅಥವಾ ಹೆಚ್ಚು)')),
+      eduMin('diploma'),
+      incomeMax(800000),
+    ],
+    stepsEn: [
+      'Ensure your disability certificate is valid and at least 40%.',
+      'Register on the AICTE scholarship portal (SAMS).',
+      'Fill Saksham details and upload the disability certificate.',
+      'Complete institute-level verification.',
+    ],
+    stepsKn: [
+      'ಅಂಗವಿಕಲತೆ ಪ್ರಮಾಣಪತ್ರ ಸಿಂಧುವಾಗಿದ್ದು 40% ಅಥವಾ ಹೆಚ್ಚು ಇದೆಯೆ ಖಚಿತಪಡಿಸಿ.',
+      'AICTE ವಿದ್ಯಾರ್ಥಿ ವೇತನ ಪೋರ್ಟಲ್ (SAMS) ನಲ್ಲಿ ನೋಂದಣಿ ಮಾಡಿ.',
+      'ಸಕ್ಷಮ ವಿವರಗಳನ್ನು ಭರ್ತಿ ಮಾಡಿ ಅಂಗವಿಕಲತೆ ಪ್ರಮಾಣಪತ್ರ ಅಪ್‍ಲೋಡ್ ಮಾಡಿ.',
+      'ಸಂಸ್ಥೆಯ ಹಂತದ ಪರಿಶೀಲನೆ ಪೂರ್ಣಗೊಳಿಸಿ.',
+    ],
+    tagsEn: 'Accessibility support',
+    tagsKn: 'ಪ್ರವೇಶ ಬೆಂಬಲ',
+  }),
+  makeScheme({
+    id: 'aicte-swanath',
+    en: 'AICTE Swanath Scholarship',
+    kn: 'ಎಐಸಿಟಿಇ ಸ್ವನಾಥ ವಿದ್ಯಾರ್ಥಿ ವೇತನ',
+    provider: 'AICTE',
+    benefit: 50000,
+    benefitEn: '₹50,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹50,000',
+    deadline: '2027-02-15',
+    url: AICTE_URL,
+    aboutEn: 'For SC/ST and orphan students in technical education.',
+    aboutKn: 'ತಾಂತ್ರಿಕ ಶಿಕ್ಷಣದಲ್ಲಿರುವ ಎಸ್‍ಸಿ/ಎಸ್‍ಟಿ ಮತ್ತು ಅನಾಥ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ.',
+    docs: ['caste-cert', 'income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    criteria: [inCategories(['SC', 'ST']), eduMin('diploma'), incomeMax(800000)],
+    stepsEn: [
+      'Confirm SC/ST or orphan status with a valid certificate.',
+      'Register on the AICTE scholarship portal (SAMS).',
+      'Fill Swanath details and upload category proof.',
+      'Complete institute-level verification.',
+    ],
+    stepsKn: [
+      'ಸಿಂಧುವಾದ ಪ್ರಮಾಣಪತ್ರದಿಂದ ಎಸ್‍ಸಿ/ಎಸ್‍ಟಿ ಅಥವಾ ಅನಾಥ ಸ್ಥಿತಿ ಖಚಿತಪಡಿಸಿ.',
+      'AICTE ವಿದ್ಯಾರ್ಥಿ ವೇತನ ಪೋರ್ಟಲ್ (SAMS) ನಲ್ಲಿ ನೋಂದಣಿ ಮಾಡಿ.',
+      'ಸ್ವನಾಥ ವಿವರಗಳನ್ನು ಭರ್ತಿ ಮಾಡಿ ವರ್ಗ ಪುರಾವೆ ಅಪ್‍ಲೋಡ್ ಮಾಡಿ.',
+      'ಸಂಸ್ಥೆಯ ಹಂತದ ಪರಿಶೀಲನೆ ಪೂರ್ಣಗೊಳಿಸಿ.',
+    ],
+    tagsEn: 'SC / ST technical',
+    tagsKn: 'ಎಸ್‍ಸಿ / ಎಸ್‍ಟಿ ತಾಂತ್ರಿಕ',
+  }),
+  makeScheme({
+    id: 'nsp-minority',
+    en: 'NSP Minority Post-Matric Scholarship',
+    kn: 'ಎನ್‍ಎಸ್‍ಪಿ ಅಲ್ಪಸಂಖ್ಯಾತ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್',
+    provider: 'Central',
+    benefit: 30000,
+    benefitEn: 'Up to ₹30,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹30,000 ವರೆಗೆ',
+    deadline: '2027-03-10',
+    url: NSP_URL,
+    aboutEn: 'Central scholarship for minority community students after Class 10.',
+    aboutKn: '10ನೇ ತರಗತಿಯ ನಂತರ ಅಲ್ಪಸಂಖ್ಯಾತ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಕೇಂದ್ರ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.',
+    docs: ['minority-cert', 'income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    criteria: [
+      flag('minority', bio('Minority community', 'ಅಲ್ಪಸಂಖ್ಯಾತ ಸಮುದಾಯ')),
+      incomeMax(250000),
+      eduMin('diploma'),
+    ],
+    stepsEn: [
+      'Register on the National Scholarship Portal (NSP).',
+      'Select the Minority Post-Matric scheme.',
+      'Upload minority and income certificates.',
+      'Complete e-KYC and institute verification.',
+    ],
+    stepsKn: [
+      'ರಾಷ್ಟ್ರೀಯ ವಿದ್ಯಾರ್ಥಿ ವೇತನ ಪೋರ್ಟಲ್ (NSP) ನಲ್ಲಿ ನೋಂದಣಿ ಮಾಡಿ.',
+      'ಅಲ್ಪಸಂಖ್ಯಾತ ಪೋಸ್ಟ್-ಮೆಟ್ರಿಕ್ ಯೋಜನೆಯನ್ನು ಆಯ್ಕೆ ಮಾಡಿ.',
+      'ಅಲ್ಪಸಂಖ್ಯಾತ ಮತ್ತು ಆದಾಯ ಪ್ರಮಾಣಪತ್ರಗಳನ್ನು ಅಪ್‍ಲೋಡ್ ಮಾಡಿ.',
+      'ಇ-ಕೆವೈಸಿ ಮತ್ತು ಸಂಸ್ಥೆಯ ಪರಿಶೀಲನೆ ಪೂರ್ಣಗೊಳಿಸಿ.',
+    ],
+    tagsEn: 'Central DBT',
+    tagsKn: 'ಕೇಂದ್ರ ಡಿಬಿಟಿ',
+  }),
+  makeScheme({
+    id: 'top-class-scst',
+    en: 'Top Class Education for SC/ST',
+    kn: 'ಎಸ್‍ಸಿ / ಎಸ್‍ಟಿಗಾಗಿ ಉನ್ನತ ದರ್ಜೆ ಶಿಕ್ಷಣ',
+    provider: 'Central',
+    benefit: 200000,
+    benefitEn: 'Up to ₹2,00,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹2,00,000 ವರೆಗೆ',
+    deadline: '2027-01-20',
+    url: NSP_URL,
+    aboutEn: 'Premier institutions scholarship covering full fees for SC/ST students.',
+    aboutKn: 'ಎಸ್‍ಸಿ/ಎಸ್‍ಟಿ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ಪ್ರತಿಷ್ಠಿತ ಸಂಸ್ಥೆಗಳಲ್ಲಿ ಸಂಪೂರ್ಣ ಶುಲ್ಕ ವಹನ.',
+    docs: ['caste-cert', 'income-cert', 'bonafide', 'admission-receipt', 'bank-passbook', 'aadhaar'],
+    criteria: [inCategories(['SC', 'ST']), eduMin('ug'), incomeMax(500000)],
+    stepsEn: [
+      'Secure admission in a listed premier institution.',
+      'Apply on NSP under Top Class Education for SC/ST.',
+      'Upload admission letter, caste and income certificates.',
+      'Complete verification; fees are reimbursed to the institution.',
+    ],
+    stepsKn: [
+      'ಪಟ್ಟಿ ಮಾಡಲಾದ ಪ್ರತಿಷ್ಠಿತ ಸಂಸ್ಥೆಯಲ್ಲಿ ಪ್ರವೇಶ ಪಡೆಯಿರಿ.',
+      'NSP ನಲ್ಲಿ ಎಸ್‍ಸಿ/ಎಸ್‍ಟಿಗಾಗಿ ಉನ್ನತ ದರ್ಜೆ ಶಿಕ್ಷಣ ಯೋಜನೆಯಡಿ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ.',
+      'ಪ್ರವೇಶ ಪತ್ರ, ಜಾತಿ ಮತ್ತು ಆದಾಯ ಪ್ರಮಾಣಪತ್ರಗಳನ್ನು ಅಪ್‍ಲೋಡ್ ಮಾಡಿ.',
+      'ಪರಿಶೀಲನೆ ಪೂರ್ಣಗೊಂಡ ನಂತರ ಶುಲ್ಕ ಸಂಸ್ಥೆಗೆ ಮರುಪಾವತಿಯಾಗುತ್ತದೆ.',
+    ],
+    tagsEn: 'Full fee coverage',
+    tagsKn: 'ಸಂಪೂರ್ಣ ಶುಲ್ಕ ವಹನ',
+  }),
+  makeScheme({
+    id: 'nmms',
+    en: 'NMMS Scholarship (Class 8)',
+    kn: 'ಎನ್‍ಎಂ‍ಎಂ‍ಎಸ್ ವಿದ್ಯಾರ್ಥಿ ವೇತನ (8ನೇ ತರಗತಿ)',
+    provider: 'Central',
+    benefit: 12000,
+    benefitEn: '₹12,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹12,000',
+    deadline: '2026-12-12',
+    url: NSP_URL,
+    aboutEn: 'National Means Merit Scholarship for Class 8 students from eligible families.',
+    aboutKn: 'ಅರ್ಹ ಕುಟುಂಬಗಳ 8ನೇ ತರಗತಿ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ರಾಷ್ಟ್ರೀಯ ಸಾಧನ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.',
+    docs: ['income-cert', 'caste-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    criteria: [eduIs('school'), incomeMax(300000)],
+    stepsEn: [
+      'Appear for the state NMMS selection test through your school.',
+      'Qualify the test and obtain the school’s recommendation.',
+      'Apply on NSP with income and caste proof.',
+      'Complete school and department verification.',
+    ],
+    stepsKn: [
+      'ನಿಮ್ಮ ಶಾಲೆಯ ಮೂಲಕ ರಾಜ್ಯ NMMS ಆಯ್ಕೆ ಪರೀಕ್ಷೆಯಲ್ಲಿ ಭಾಗವಹಿಸಿ.',
+      'ಪರೀಕ್ಷೆಯಲ್ಲಿ ಅರ್ಹತೆ ಪಡೆದು ಶಾಲೆಯ ಶಿಫಾರಸು ಪಡೆಯಿರಿ.',
+      'ಆದಾಯ ಮತ್ತು ಜಾತಿ ಪುರಾವೆಯೊಂದಿಗೆ NSP ನಲ್ಲಿ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ.',
+      'ಶಾಲೆ ಮತ್ತು ಇಲಾಖೆಯ ಪರಿಶೀಲನೆ ಪೂರ್ಣಗೊಳಿಸಿ.',
+    ],
+    tagsEn: 'Class 8 merit',
+    tagsKn: '8ನೇ ತರಗತಿ ಸಾಧನ',
+  }),
+  makeScheme({
+    id: 'pm-yasasvi',
+    en: 'PM-YASASVI Scholarship',
+    kn: 'ಪಿಎಂ-ಯಶಸ್ವಿ ವಿದ್ಯಾರ್ಥಿ ವೇತನ',
+    provider: 'Central',
+    benefit: 12500,
+    benefitEn: '₹12,500 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹12,500',
+    deadline: '2027-01-05',
+    url: NSP_URL,
+    aboutEn: 'Scholarship for OBC / EWS / minority students in Classes 9–12.',
+    aboutKn: '9–12ನೇ ತರಗತಿಯ ಒಬಿಸಿ / ಇಡಬ್ಲ್ಯುಎಸ್ / ಅಲ್ಪಸಂಖ್ಯಾತ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ವಿದ್ಯಾರ್ಥಿ ವೇತನ.',
+    docs: ['income-cert', 'caste-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    criteria: [
+      eduIs('school'),
+      incomeMax(250000),
+      anyOf(
+        'pm-yasasvi-category',
+        bio('OBC / EWS / minority category', 'ಒಬಿಸಿ / ಇಡಬ್ಲ್ಯುಎಸ್ / ಅಲ್ಪಸಂಖ್ಯಾತ ವರ್ಗ'),
+        inCategories(['OBC-1', 'OBC-2A', 'OBC-2B', 'OBC-3A', 'OBC-3B']),
+        flag('minority', bio('Minority community', 'ಅಲ್ಪಸಂಖ್ಯಾತ ಸಮುದಾಯ')),
+      ),
+    ],
+    stepsEn: [
+      'Check that your class and category are covered by PM-YASASVI.',
+      'Register on NSP and choose the PM-YASASVI scheme.',
+      'Upload category, income and study certificates.',
+      'Complete school-level verification before the deadline.',
+    ],
+    stepsKn: [
+      'ನಿಮ್ಮ ತರಗತಿ ಮತ್ತು ವರ್ಗ PM-YASASVI ವ್ಯಾಪ್ತಿಯಲ್ಲಿದೆಯೆ ಪರಿಶೀಲಿಸಿ.',
+      'NSP ನಲ್ಲಿ ನೋಂದಣಿ ಮಾಡಿ PM-YASASVI ಯೋಜನೆ ಆಯ್ಕೆ ಮಾಡಿ.',
+      'ವರ್ಗ, ಆದಾಯ ಮತ್ತು ಶಿಕ್ಷಣ ಪ್ರಮಾಣಪತ್ರಗಳನ್ನು ಅಪ್‍ಲೋಡ್ ಮಾಡಿ.',
+      'ಗಡುವಿನ ಮೊದಲು ಶಾಲೆಯ ಪರಿಶೀಲನೆ ಪೂರ್ಣಗೊಳಿಸಿ.',
+    ],
+    tagsEn: 'School students',
+    tagsKn: 'ಶಾಲಾ ವಿದ್ಯಾರ್ಥಿಗಳು',
+  }),
+  makeScheme({
+    id: 'inspire-she',
+    en: 'INSPIRE SHE Scholarship',
+    kn: 'ಇನ್‍ಸ್ಪೈರ್ ಶೀ ವಿದ್ಯಾರ್ಥಿ ವೇತನ',
+    provider: 'Central',
+    benefit: 100000,
+    benefitEn: '₹1,00,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹1,00,000',
+    deadline: '2026-11-20',
+    url: 'https://inspire.gov.in/',
+    aboutEn: 'For girl students pursuing science and engineering at undergraduate level.',
+    aboutKn: 'ಪದವಿ ಹಂತದಲ್ಲಿ ವಿಜ್ಞಾನ / ಎಂಜಿನಿಯರಿಂಗ್ ಓದುತ್ತಿರುವ ವಿದ್ಯಾರ್ಥಿನಿಯರಿಗೆ.',
+    docs: ['bonafide', 'marksheet', 'bank-passbook', 'aadhaar', 'photo'],
+    criteria: [
+      genderIs('female'),
+      eduMin('ug'),
+      streamIn(['science', 'engineering'], bio('Science or engineering stream', 'ವಿಜ್ಞಾನ ಅಥವಾ ಎಂಜಿನಿಯರಿಂಗ್ ವಿಷಯ')),
+    ],
+    stepsEn: [
+      'Confirm your science/engineering admission and institution eligibility.',
+      'Register on the INSPIRE portal.',
+      'Submit academic details and bank information.',
+      'Track selection and renewal on the portal.',
+    ],
+    stepsKn: [
+      'ನಿಮ್ಮ ವಿಜ್ಞಾನ/ಎಂಜಿನಿಯರಿಂಗ್ ಪ್ರವೇಶ ಮತ್ತು ಸಂಸ್ಥೆಯ ಅರ್ಹತೆ ಖಚಿತಪಡಿಸಿ.',
+      'INSPIRE ಪೋರ್ಟಲ್‍ನಲ್ಲಿ ನೋಂದಣಿ ಮಾಡಿ.',
+      'ಶೈಕ್ಷಣಿಕ ವಿವರಗಳು ಮತ್ತು ಬ್ಯಾಂಕ್ ಮಾಹಿತಿ ಸಲ್ಲಿಸಿ.',
+      'ಪೋರ್ಟಲ್‍ನಲ್ಲಿ ಆಯ್ಕೆ ಮತ್ತು ನವೀಕರಣ ಪರಿಶೀಲಿಸಿ.',
+    ],
+    tagsEn: 'Women in science',
+    tagsKn: 'ವಿಜ್ಞಾನದ ವಿದ್ಯಾರ್ಥಿನಿಯರು',
+  }),
+  makeScheme({
+    id: 'begum-hazrat-mahal',
+    en: 'Begum Hazrat Mahal National Scholarship',
+    kn: 'ಬೇಗಂ ಹಜರತ್ ಮಹಲ್ ರಾಷ್ಟ್ರೀಯ ವಿದ್ಯಾರ್ಥಿ ವೇತನ',
+    provider: 'Central',
+    benefit: 10000,
+    benefitEn: '₹10,000 / year',
+    benefitKn: 'ವರ್ಷಕ್ಕೆ ₹10,000',
+    deadline: '2027-02-05',
+    url: NSP_URL,
+    aboutEn: 'For girl students from minority communities in Classes 5–12.',
+    aboutKn: 'ಅಲ್ಪಸಂಖ್ಯಾತ ಸಮುದಾಯಗಳ 5–12ನೇ ತರಗತಿಯ ವಿದ್ಯಾರ್ಥಿನಿಯರಿಗೆ.',
+    docs: ['minority-cert', 'income-cert', 'bonafide', 'marksheet', 'bank-passbook', 'aadhaar'],
+    criteria: [
+      genderIs('female'),
+      flag('minority', bio('Minority community', 'ಅಲ್ಪಸಂಖ್ಯಾತ ಸಮುದಾಯ')),
+      eduIs('school'),
+      incomeMax(200000),
+    ],
+    stepsEn: [
+      'Confirm minority community status and your class eligibility.',
+      'Apply on the National Scholarship Portal (NSP).',
+      'Upload community, income and study certificates.',
+      'Complete school verification and DBT bank validation.',
+    ],
+    stepsKn: [
+      'ಅಲ್ಪಸಂಖ್ಯಾತ ಸ್ಥಿತಿ ಮತ್ತು ತರಗತಿ ಅರ್ಹತೆ ಖಚಿತಪಡಿಸಿ.',
+      'ರಾಷ್ಟ್ರೀಯ ವಿದ್ಯಾರ್ಥಿ ವೇತನ ಪೋರ್ಟಲ್ (NSP) ನಲ್ಲಿ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ.',
+      'ಸಮುದಾಯ, ಆದಾಯ ಮತ್ತು ಶಿಕ್ಷಣ ಪ್ರಮಾಣಪತ್ರಗಳನ್ನು ಅಪ್‍ಲೋಡ್ ಮಾಡಿ.',
+      'ಶಾಲೆಯ ಪರಿಶೀಲನೆ ಮತ್ತು ಡಿಬಿಟಿ ಬ್ಯಾಂಕ್ ಮೌಲ್ಯೀಕರಣ ಪೂರ್ಣಗೊಳಿಸಿ.',
+    ],
+    tagsEn: 'Minority girls',
+    tagsKn: 'ಅಲ್ಪಸಂಖ್ಯಾತ ವಿದ್ಯಾರ್ಥಿನಿಯರು',
+  }),
+];
+
+export const SCHEME_COUNT = SCHEMES.length;
+
+export const DEMO_PERSONAS: Array<{ id: string; label: Bio; profile: import('../types').UserProfile }> = [
+  {
+    id: 'engineering-girl',
+    label: bio('2nd-Yr B.E. Girl • Farmer Family • ₹1.2L • 2A', '2ನೇ ವರ್ಷ B.E. ವಿದ್ಯಾರ್ಥಿನಿ • ರೈತ ಕುಟುಂಬ • ₹1.2L • 2A'),
+    profile: {
+      annualIncome: 120000,
+      category: 'OBC-2A',
+      educationLevel: 'ug',
+      course: 'B.E. 2nd year',
+      stream: 'engineering',
+      gender: 'female',
+      rural: true,
+      farmerChild: true,
+      state: 'Karnataka',
+    },
+  },
+  {
+    id: 'diploma-sc-hosteller',
+    label: bio('Diploma SC Hosteller • ₹1.8L', 'ಡಿಪ್ಲೊಮಾ ಎಸ್‍ಸಿ ವಸತಿ ವಿದ್ಯಾರ್ಥಿ • ₹1.8L'),
+    profile: {
+      annualIncome: 180000,
+      category: 'SC',
+      educationLevel: 'diploma',
+      course: 'Diploma in Engineering',
+      stream: 'engineering',
+      gender: 'male',
+      rural: true,
+      hosteller: true,
+      state: 'Karnataka',
+    },
+  },
+  {
+    id: 'ug-general-pwd',
+    label: bio('UG General PwD • ₹2.5L', 'ಪದವಿ ಜನರಲ್ ಅಂಗವಿಕಲ • ₹2.5L'),
+    profile: {
+      annualIncome: 250000,
+      category: 'General',
+      educationLevel: 'ug',
+      course: 'B.Com',
+      stream: 'commerce',
+      gender: 'male',
+      pwd: true,
+      state: 'Karnataka',
+    },
+  },
+];
