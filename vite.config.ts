@@ -1,7 +1,9 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  // GitHub Pages serves the site at /RightScholar/; local dev stays at /.
+  base: mode === 'pages' ? '/RightScholar/' : '/',
   plugins: [react()],
   worker: {
     format: 'es',
@@ -15,4 +17,4 @@ export default defineConfig({
     globals: true,
     include: ['src/**/*.test.ts'],
   },
-});
+}));
