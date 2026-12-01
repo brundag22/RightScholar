@@ -9,4 +9,5 @@ coverage
 .env.*
 !.env.example
 *.log
+*.err
 npm-debug.log*
