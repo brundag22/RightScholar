@@ -62,11 +62,11 @@ export function SchemeCard({ result, lang, selected, onToggle }: Props) {
         {scheme.summary[lang]}
       </p>
 
-      <div className="my-4 rounded-xl border border-emerald-200/70 bg-emerald-50/60 px-3.5 py-3 dark:border-emerald-400/15 dark:bg-emerald-400/[0.06]">
-        <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700/70 dark:text-emerald-300/70">
+      <div className="my-4 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-3 dark:border-emerald-400/15 dark:bg-emerald-400/[0.06]">
+        <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-600/80 dark:text-indigo-300/80">
           {lang === 'kn' ? 'ಪ್ರಯೋಜನ' : 'Benefit'}
         </div>
-        <div className="font-sans text-lg font-extrabold text-emerald-700 dark:text-emerald-300">
+        <div className="font-sans text-lg font-extrabold text-indigo-700 dark:text-indigo-200">
           {scheme.benefitLabel[lang]}
         </div>
       </div>
@@ -121,7 +121,7 @@ export function SchemeCard({ result, lang, selected, onToggle }: Props) {
           onClick={onToggle}
           className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
             selected
-              ? 'border-emerald-400 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+              ? 'border-emerald-400 bg-emerald-500/15 text-indigo-700 dark:text-indigo-200'
               : 'border-slate-200 bg-white/70 text-slate-600 hover:border-emerald-400 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300'
           }`}
         >

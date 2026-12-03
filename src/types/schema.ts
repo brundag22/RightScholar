@@ -145,3 +145,131 @@ export interface ChatMessage {
 }
 
 export type ConversationStage = 'greeting' | 'gathering' | 'results' | 'followup';
+
+/* ------------------------------------------------------------------ *
+ * RightScholar 2.0 — application, profile and persistence types
+ * ------------------------------------------------------------------ */
+
+/** Extended student profile used by the multi-step eligibility checker. */
+export interface StudentProfile extends UserProfile {
+  fullName?: string;
+  mobile?: string;
+  district?: string;
+  yearOfStudy?: number;
+  marksObtained?: number;
+  marksMaximum?: number;
+  previousYearPercentage?: number;
+  /** Free-text notes about scheme-specific conditions the student declares. */
+  conditions?: Record<string, string | boolean>;
+}
+
+export type ApplicationStatus =
+  | 'Not Applied'
+  | 'Preparing Documents'
+  | 'Submitted'
+  | 'Under Verification'
+  | 'Approved'
+  | 'Rejected';
+
+export const APPLICATION_STATUSES: ApplicationStatus[] = [
+  'Not Applied',
+  'Preparing Documents',
+  'Submitted',
+  'Under Verification',
+  'Approved',
+  'Rejected',
+];
+
+export interface ApplicationRecord {
+  id: string;
+  schemeId: string;
+  status: ApplicationStatus;
+  notes: string;
+  startedAt: string;
+  updatedAt: string;
+  submittedAt?: string;
+  referenceNumber?: string;
+}
+
+export type DocumentStatus = 'not_started' | 'available' | 'uploaded';
+
+export interface DocRecord {
+  id: string;
+  docId: string;
+  status: DocumentStatus;
+  fileName?: string;
+  fileSize?: number;
+  mimeType?: string;
+  uploadedAt?: string;
+  note?: string;
+  /** Local-only object URL for preview; never persisted to the cloud. */
+  previewUrl?: string;
+}
+
+export interface NotificationRecord {
+  id: string;
+  kind: 'deadline' | 'reminder' | 'system' | 'application';
+  title: string;
+  body: string;
+  schemeId?: string;
+  dueDate?: string;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface RecentRecord {
+  schemeId: string;
+  viewedAt: string;
+}
+
+export interface SupportTicket {
+  id: string;
+  userId: string;
+  subject: string;
+  message: string;
+  status: 'open' | 'in_progress' | 'resolved';
+  reply?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuditRecord {
+  id: string;
+  actor: string;
+  action: string;
+  target: string;
+  createdAt: string;
+}
+
+export interface SchemeOverride {
+  id: string;
+  scheme: Scheme;
+  archived: boolean;
+  verified: boolean;
+  updatedAt: string;
+}
+
+export type EligibilityCategory = 'eligible' | 'ineligible' | 'insufficient';
+
+export interface EligibilityAssessment {
+  schemeId: string;
+  category: EligibilityCategory;
+  score: number;
+  met: Bio[];
+  unmet: Bio[];
+  unknown: Bio[];
+  hints: Bio[];
+}
+
+export interface ChatCitation {
+  schemeId: string;
+  name: string;
+  lastVerifiedAt: string;
+  officialUrl: string;
+}
+
+export interface ChatReply {
+  text: string;
+  citations: ChatCitation[];
+  confidence: 'grounded' | 'unavailable';
+}

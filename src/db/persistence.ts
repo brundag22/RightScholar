@@ -1,5 +1,15 @@
 import Dexie, { type Table } from 'dexie';
 import { useEffect, useState } from 'react';
+import type {
+  ApplicationRecord,
+  AuditRecord,
+  DocRecord,
+  NotificationRecord,
+  RecentRecord,
+  SchemeOverride,
+  StudentProfile,
+  SupportTicket,
+} from '../types';
 
 interface StateRow {
   key: string;
@@ -8,10 +18,26 @@ interface StateRow {
 
 class RightScholarDB extends Dexie {
   state!: Table<StateRow, string>;
+  applications!: Table<ApplicationRecord, string>;
+  documents!: Table<DocRecord, string>;
+  notifications!: Table<NotificationRecord, string>;
+  recent!: Table<RecentRecord, string>;
+  support!: Table<SupportTicket, string>;
+  audit!: Table<AuditRecord, string>;
+  overrides!: Table<SchemeOverride, string>;
 
   constructor() {
     super('RightScholarDB');
-    this.version(1).stores({ state: 'key' });
+    this.version(2).stores({
+      state: 'key',
+      applications: 'id, schemeId, status, updatedAt',
+      documents: 'id, docId, status',
+      notifications: 'id, kind, read, dueDate',
+      recent: 'schemeId, viewedAt',
+      support: 'id, userId, status, createdAt',
+      audit: 'id, createdAt',
+      overrides: 'id, updatedAt',
+    });
   }
 }
 
@@ -59,4 +85,37 @@ export function usePersistentState<T>(key: string, initial: T) {
   }, [key, value, ready]);
 
   return [value, setValue, ready] as const;
+}
+
+export interface UserSnapshot {
+  profile: StudentProfile;
+  savedIds: string[];
+  applications: ApplicationRecord[];
+  documents: DocRecord[];
+  notifications: NotificationRecord[];
+  recent: RecentRecord[];
+  updatedAt: string;
+}
+
+export async function loadSnapshot(): Promise<UserSnapshot> {
+  const [profile, savedIds, applications, documents, notifications, recent] = await Promise.all([
+    getStored<StudentProfile>('profile', {}),
+    getStored<string[]>('selected-schemes', []),
+    db.applications.toArray(),
+    db.documents.toArray(),
+    db.notifications.toArray(),
+    db.recent.toArray(),
+  ]);
+  return { profile, savedIds, applications, documents, notifications, recent, updatedAt: new Date().toISOString() };
+}
+
+export async function saveSnapshot(snapshot: UserSnapshot): Promise<void> {
+  await Promise.all([
+    setStored('profile', snapshot.profile),
+    setStored('selected-schemes', snapshot.savedIds),
+    db.applications.bulkPut(snapshot.applications),
+    db.documents.bulkPut(snapshot.documents.map(({ previewUrl: _previewUrl, ...rest }) => rest)),
+    db.notifications.bulkPut(snapshot.notifications),
+    db.recent.bulkPut(snapshot.recent),
+  ]);
 }

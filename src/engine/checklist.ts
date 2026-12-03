@@ -7,10 +7,10 @@ export interface DocGroup {
 }
 
 /** Merge documents across selected schemes, then group by issuing office. */
-export function buildChecklist(schemeIds: string[]): DocGroup[] {
+export function buildChecklist(schemeIds: string[], source: typeof SCHEMES = SCHEMES): DocGroup[] {
   const ids = new Set<string>();
   for (const id of schemeIds) {
-    const scheme = SCHEMES.find((item) => item.id === id);
+    const scheme = source.find((item) => item.id === id);
     scheme?.documents.forEach((docId) => ids.add(docId));
   }
 

@@ -36,7 +36,7 @@ export function AiAdvisor({ lang, onProfileChange, schemes, selectedIds, onToggl
           {state.messages.map((message) => (
             <div key={message.id} className={`flex gap-3 ${message.role === 'user' ? 'flex-row-reverse' : ''}`}>
               <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                message.role === 'user' ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                message.role === 'user' ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300' : 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
               }`}>
                 {message.role === 'user' ? <UserRound size={16} /> : <Bot size={16} />}
               </span>
@@ -46,7 +46,7 @@ export function AiAdvisor({ lang, onProfileChange, schemes, selectedIds, onToggl
                   : 'rounded-tl-sm bg-slate-100 text-slate-700 dark:bg-white/[0.06] dark:text-slate-200'
               }`}>
                 {message.followUp && (
-                  <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-300">
+                  <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
                     {s.followUpHint}
                   </p>
                 )}
@@ -60,7 +60,7 @@ export function AiAdvisor({ lang, onProfileChange, schemes, selectedIds, onToggl
                           <span className="font-bold text-main">{result.scheme.name}</span>
                           <span className="pill !py-0.5 !text-[10px]">{deadlineStatus(result.scheme.deadline)}</span>
                         </div>
-                        <p className="mt-1 text-emerald-600 dark:text-emerald-300">{result.scheme.benefit_summary}</p>
+                        <p className="mt-1 text-indigo-600 dark:text-indigo-300">{result.scheme.benefit_summary}</p>
                         <p className="mt-1 text-muted">{result.matchReasons.map((reason) => reason[lang]).join(' · ')}</p>
                         <div className="mt-2 flex flex-wrap gap-2">
                           <button

@@ -30,7 +30,7 @@ export function Hero({ lang, profile, tab, onTab, onProfilePatch, schemes, selec
           <p className="field-label">{s.heroKicker}</p>
           <h1 className="font-sans text-3xl font-extrabold leading-tight tracking-tight text-main sm:text-4xl">
             {s.heroTitle}<br />
-            <span className="text-emerald-600 dark:text-emerald-400">{s.heroAccent}</span>
+            <span className="text-indigo-600 dark:text-indigo-400">{s.heroAccent}</span>
           </h1>
           <p className="mt-4 max-w-3xl text-sm leading-relaxed text-muted sm:text-base">{s.heroSubtitle}</p>
         </motion.div>
@@ -40,7 +40,7 @@ export function Hero({ lang, profile, tab, onTab, onProfilePatch, schemes, selec
             type="button"
             onClick={() => onTab('chat')}
             className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
-              tab === 'chat' ? 'bg-emerald-600 text-white' : 'text-muted hover:text-main'
+              tab === 'chat' ? 'bg-indigo-600 text-white' : 'text-muted hover:text-main'
             }`}
           >
             <MessageCircle size={16} /> {s.chatTab}
@@ -49,7 +49,7 @@ export function Hero({ lang, profile, tab, onTab, onProfilePatch, schemes, selec
             type="button"
             onClick={() => onTab('filter')}
             className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
-              tab === 'filter' ? 'bg-emerald-600 text-white' : 'text-muted hover:text-main'
+              tab === 'filter' ? 'bg-indigo-600 text-white' : 'text-muted hover:text-main'
             }`}
           >
             <SlidersHorizontal size={16} /> {s.filterTab}

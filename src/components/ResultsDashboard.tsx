@@ -45,7 +45,7 @@ export function ResultsDashboard({ lang, results, selectedIds, onToggle, canMatc
 
       <div className="glass-card mb-6 flex flex-wrap items-center gap-4 p-4 sm:p-5">
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
             <Target size={19} />
           </span>
           <div>
@@ -85,14 +85,14 @@ export function ResultsDashboard({ lang, results, selectedIds, onToggle, canMatc
           type="button"
           onClick={() => setTab('eligible')}
           className={`relative flex items-center gap-2 px-4 py-3 text-sm font-semibold transition ${
-            tab === 'eligible' ? 'text-emerald-600 dark:text-emerald-300' : 'text-muted hover:text-main'
+            tab === 'eligible' ? 'text-indigo-600 dark:text-indigo-300' : 'text-muted hover:text-main'
           }`}
         >
           <BadgeCheck size={16} />
           {s.eligible}
           <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px]">{eligible.length}</span>
           {tab === 'eligible' && (
-            <motion.span layoutId="results-tab" className="absolute inset-x-0 -bottom-px h-0.5 bg-emerald-500" />
+            <motion.span layoutId="results-tab" className="absolute inset-x-0 -bottom-px h-0.5 bg-indigo-600" />
           )}
         </button>
         <button
